@@ -16,6 +16,7 @@ swiftc -O -target "$(uname -m)-apple-macos13.0" -swift-version 5 -module-cache-p
     -o "$APP/Contents/MacOS/Mnevo"
 cp "$ROOT/native/Info.plist" "$APP/Contents/Info.plist"
 mkdir -p "$APP/Contents/Resources"
+cp "$ROOT/native/Resources/Mnevo.icns" "$APP/Contents/Resources/Mnevo.icns"
 cp "$ROOT/THIRD-PARTY-NOTICES.txt" "$APP/Contents/Resources/THIRD-PARTY-NOTICES.txt"
 codesign --force --sign - "$APP"
 printf 'Built %s\n' "$APP"
