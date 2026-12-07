@@ -1,5 +1,37 @@
 import AppKit
 
+func runSearchEditingTests() throws {
+    let controller = App()
+    controller.setupWindow()
+    let previousMenu = NSApplication.shared.mainMenu
+    defer { controller.panel.close(); NSApplication.shared.mainMenu = previousMenu }
+    controller.installMainMenu()
+    controller.panel.makeKeyAndOrderFront(nil)
+    controller.search.stringValue = "Search with several words"
+    controller.panel.makeFirstResponder(controller.search)
+    controller.search.selectText(nil)
+    guard let editor = controller.search.currentEditor() as? NSTextView else {
+        throw ClipError(message: "Search field editor did not acquire focus")
+    }
+    editor.setSelectedRange(NSRange(location: editor.string.utf16.count, length: 0))
+    let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+                                windowNumber: controller.panel.windowNumber, context: nil, characters: "a",
+                                charactersIgnoringModifiers: "a", isARepeat: false, keyCode: 0)!
+    guard let item = NSApplication.shared.mainMenu?.items.flatMap({ $0.submenu?.items ?? [] }).first(where: {
+        $0.keyEquivalent == "a" && $0.keyEquivalentModifierMask == .command
+    }), item.target == nil else {
+        throw ClipError(message: "Command-A is missing its standard responder-chain menu command")
+    }
+    // Command-launched tests may have no key window, so provide the real field editor as the receiver.
+    item.target = editor
+    defer { item.target = nil }
+    let handled = NSApplication.shared.mainMenu?.performKeyEquivalent(with: event) == true
+    guard handled && editor.selectedRange() == NSRange(location: 0, length: editor.string.utf16.count) else {
+        throw ClipError(message: "Command-A did not select all search text through the application menu")
+    }
+    print("PASS: native Command-A menu command selects all search text with a real field-editor receiver")
+}
+
 func runAppSettingsTests() throws {
     let controller = App()
     controller.setupWindow()

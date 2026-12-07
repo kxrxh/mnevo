@@ -225,6 +225,19 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         quit.target = NSApplication.shared
         appItem.submenu = appMenu
         menu.addItem(appItem)
+        let editItem = NSMenuItem()
+        let editMenu = NSMenu(title: "Edit")
+        editMenu.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        let redo = editMenu.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "z")
+        redo.keyEquivalentModifierMask = [.command, .shift]
+        editMenu.addItem(.separator())
+        editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(.separator())
+        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editItem.submenu = editMenu
+        menu.addItem(editItem)
         NSApplication.shared.mainMenu = menu
     }
     @objc func openSettings(_ sender: Any?) {
@@ -712,7 +725,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
     static func main() {
         if CommandLine.arguments.contains("--self-test") {
             NSApplication.shared.finishLaunching()
-            do { try runNativeTests(); try runStorageTests(); try runWindowTests(); try runPopupGeometryTests(); try runControllerTests(); try runSettingsTests(); try runSettingsWindowTests(); try runShortcutRecorderTests(); try runAppearanceTests(); try runStoragePathTests(); try runAppSettingsTests(); try runDwellTests() }
+            do { try runNativeTests(); try runStorageTests(); try runWindowTests(); try runPopupGeometryTests(); try runControllerTests(); try runSettingsTests(); try runSettingsWindowTests(); try runShortcutRecorderTests(); try runAppearanceTests(); try runStoragePathTests(); try runAppSettingsTests(); try runSearchEditingTests(); try runDwellTests() }
             catch { fputs("FAIL: \(error.localizedDescription)\n", stderr); exit(1) }
             return
         }

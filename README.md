@@ -7,6 +7,7 @@ A native macOS clipboard manager with a Rust storage core and a small AppKit int
 Open `Mnevo.app`. Click its menu-bar icon or press **⌘⇧V**.
 
 - Type to search. Search matches all entered words, with prefixes; punctuation separates words.
+- Standard macOS editing shortcuts work in search, including ⌘A to select all.
 - Click an item, press Return, or use ⌘1–9 to copy it. Then use ⌘V in the destination app.
 - Hold the pointer still over an item for **2 seconds** to open its larger preview. Movement restarts the delay. Changing rows dismisses the previous preview.
 - The preview stays in a narrow, portrait pane beside history. Images scale down in their original proportions and cannot enlarge the window.
