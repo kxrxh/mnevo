@@ -7,4 +7,4 @@ cargo test --locked --manifest-path "$ROOT/core/Cargo.toml"
 cargo clippy --locked --manifest-path "$ROOT/core/Cargo.toml" --all-targets --all-features -- -D warnings
 cargo fmt --manifest-path "$ROOT/core/Cargo.toml" -- --check
 "$ROOT/scripts/build.sh"
-"$ROOT/Clipkeep.app/Contents/MacOS/Clipkeep" --self-test
+"$ROOT/Mnevo.app/Contents/MacOS/Mnevo" --self-test

@@ -10,7 +10,7 @@ APP="$ROOT/Mnevo.app"
 mkdir -p "$APP/Contents/MacOS"
 swiftc -O -target "$(uname -m)-apple-macos13.0" -swift-version 5 -module-cache-path "$BUILD/swift-cache" \
     -import-objc-header "$ROOT/native/Core.h" \
-    "$ROOT/native/Preview.swift" "$ROOT/native/Views.swift" "$ROOT/native/Clipboard.swift" "$ROOT/native/Storage.swift" "$ROOT/native/Tests.swift" "$ROOT/native/App.swift" \
+    "$ROOT/native/Settings.swift" "$ROOT/native/SettingsWindow.swift" "$ROOT/native/SettingsTests.swift" "$ROOT/native/Appearance.swift" "$ROOT/native/AppSettingsTests.swift" "$ROOT/native/StoragePaths.swift" "$ROOT/native/StoragePathTests.swift" "$ROOT/native/Preview.swift" "$ROOT/native/Views.swift" "$ROOT/native/Clipboard.swift" "$ROOT/native/Storage.swift" "$ROOT/native/Tests.swift" "$ROOT/native/App.swift" \
     "$CARGO_TARGET_DIR/release/libclipkeep_core.a" \
     -framework AppKit -framework Carbon -framework Security \
     -o "$APP/Contents/MacOS/Mnevo"

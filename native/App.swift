@@ -2,6 +2,7 @@ import AppKit
 import Carbon
 
 final class HistoryTable: NSTableView {
+    var shortcutHandler: ((NSEvent) -> Bool)?
     var copySelection: (() -> Void)?
     var deleteSelection: (() -> Void)?
     var previewSelection: (() -> Void)?
@@ -22,9 +23,9 @@ final class HistoryTable: NSTableView {
     }
     override func mouseExited(with event: NSEvent) { hover?(nil) }
     override func keyDown(with event: NSEvent) {
+        if shortcutHandler?(event) == true { return }
         if event.keyCode == 36 { copySelection?() }
-        else if event.keyCode == 49 || event.keyCode == 124 { previewSelection?() }
-        else if event.keyCode == 51 { deleteSelection?() }
+        else if event.keyCode == 124 { previewSelection?() }
         else if event.keyCode == 53 { window?.orderOut(nil) }
         else { super.keyDown(with: event) }
     }
@@ -32,14 +33,67 @@ final class HistoryTable: NSTableView {
 
 final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate, NSWindowDelegate {
     let clipboard: NSPasteboard
-    init(clipboard: NSPasteboard = .general) { self.clipboard = clipboard; super.init() }
+    let settingsStore: SettingsStore?
+    var settings: AppSettings
+    var settingsWindow: SettingsWindowController?
+    init(clipboard: NSPasteboard = .general, settingsStore: SettingsStore? = nil) {
+        self.clipboard = clipboard
+        self.settingsStore = settingsStore
+        self.settings = settingsStore?.value ?? AppSettings()
+        super.init()
+    }
+    func applySettings(_ candidate: AppSettings) -> String? {
+        let value = candidate.normalized()
+        if let error = value.validationError() { return error }
+        if !preview && value.openShortcut != settings.openShortcut {
+            if let error = replaceOpenShortcut(value.openShortcut) { return error }
+        }
+        settings = value
+        settingsStore?.save(value)
+        applyAppearance()
+        closePreview()
+        settingsWindow?.update(value)
+        return nil
+    }
+    func applyAppearance() {
+        guard let panel else { return }
+        panel.appearance = settings.nsAppearance
+        (panel.contentView as? AppearanceSurface)?.apply(settings)
+        var frame = panel.frame
+        frame.size.width = CGFloat(settings.popupWidth)
+        if let screen = panel.screen?.visibleFrame {
+            frame.origin.x = min(max(screen.minX, frame.origin.x), screen.maxX - frame.width)
+        }
+        panel.setFrame(frame, display: true)
+        search.font = .systemFont(ofSize: CGFloat(settings.fontSize))
+        nameLabel?.textColor = settings.secondaryTextColor
+        message.textColor = settings.secondaryTextColor
+        emptyLabel.textColor = settings.secondaryTextColor
+        clearButton?.contentTintColor = settings.bodyColor
+        table.reloadData()
+        if !rows.isEmpty { table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<rows.count)) }
+    }
+    func releaseHotkeys() {
+        if let hotkey { UnregisterEventHotKey(hotkey) }
+        hotkey = nil
+        registeredShortcut = nil
+        if let eventHandler { RemoveEventHandler(eventHandler) }
+        eventHandler = nil
+    }
+    deinit {
+        releaseHotkeys()
+        if let accessibilityObserver { NSWorkspace.shared.notificationCenter.removeObserver(accessibilityObserver) }
+    }
     let queue = DispatchQueue(label: "clipkeep.storage", qos: .userInitiated)
     var storage: Storage!
     var statusItem: NSStatusItem!
     var hotkey: EventHotKeyRef?
+    var registeredShortcut: KeyboardShortcut?
     var eventHandler: EventHandlerRef?
     var timer: Timer?
     var panel: NSPanel!
+    var nameLabel: NSTextField?
+    var clearButton: NSButton?
     let search = NSSearchField()
     let table = HistoryTable()
     let message = NSTextField(labelWithString: "")
@@ -60,6 +114,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
     let images = NSCache<NSNumber, NSImage>()
     var pendingImages: Set<Int64> = []
     var keyMonitor: Any?
+    var accessibilityObserver: NSObjectProtocol?
     let emptyLabel = NSTextField(labelWithString: "Copy something to start your history.")
     let optionsButton = NSButton()
     let optionsMenu = NSMenu()
@@ -72,18 +127,20 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         do {
-            let base = ProcessInfo.processInfo.environment["CLIPKEEP_DATA_DIR"]
-                ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Mnevo").path
+            let base = try mnevoStorageDirectory().path
             try FileManager.default.createDirectory(atPath: base, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: base)
             storage = try Storage(path: base + "/history.sqlite")
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: base + "/history.sqlite")
             setupWindow()
             setupMenu()
+            installMainMenu()
             images.countLimit = 32
             images.totalCostLimit = 4 * 1024 * 1024
             keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                guard let self, self.panel.isKeyWindow, self.resultsReady, event.modifierFlags.contains(.command),
+                guard let self, self.panel.isKeyWindow else { return event }
+                if self.handleLocalShortcut(event) { return nil }
+                guard self.resultsReady, event.modifierFlags.intersection([.command, .shift, .control, .option]) == .command,
                       let value = event.charactersIgnoringModifiers, let number = Int(value), (1...9).contains(number), self.rows.count >= number else { return event }
                 self.table.selectRowIndexes(IndexSet(integer: number - 1), byExtendingSelection: false)
                 self.copySelected(nil)
@@ -133,8 +190,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         timer?.invalidate()
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         pendingSearch?.cancel()
-        if let hotkey { UnregisterEventHotKey(hotkey) }
-        if let eventHandler { RemoveEventHandler(eventHandler) }
+        releaseHotkeys()
         queue.sync { _ = try? storage?.json("checkpoint", as: [String: String].self) }
     }
     func setupMenu() {
@@ -146,10 +202,12 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
             let item = optionsMenu.addItem(withTitle: title, action: selector, keyEquivalent: key)
             item.target = self
         }
+        action("Settings…", #selector(openSettings(_:)), key: ",")
+        optionsMenu.addItem(.separator())
         action("Newest Items", #selector(newestPage(_:)))
         action("Older Items", #selector(olderPage(_:)))
         action("Delete Selected", #selector(deleteSelected(_:)))
-        action("Preview Selected (Space)", #selector(previewSelected(_:)))
+        action("Preview Selected", #selector(previewSelected(_:)))
         optionsMenu.addItem(.separator())
         action("Pause Recording", #selector(toggleRecording(_:)))
         action("Storage Info", #selector(storageInfo(_:)))
@@ -158,13 +216,68 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         let quit = optionsMenu.addItem(withTitle: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quit.target = NSApplication.shared
     }
+    func installMainMenu() {
+        let menu = NSMenu()
+        let appItem = NSMenuItem()
+        let appMenu = NSMenu(title: "Mnevo")
+        let settingsItem = appMenu.addItem(withTitle: "Settings…", action: #selector(openSettings(_:)), keyEquivalent: ",")
+        settingsItem.target = self
+        appMenu.addItem(.separator())
+        let quit = appMenu.addItem(withTitle: "Quit Mnevo", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        quit.target = NSApplication.shared
+        appItem.submenu = appMenu
+        menu.addItem(appItem)
+        NSApplication.shared.mainMenu = menu
+    }
+    @objc func openSettings(_ sender: Any?) {
+        closePreview()
+        if settingsWindow == nil {
+            settingsWindow = SettingsWindowController(settings: settings) { [weak self] candidate in
+                self?.applySettings(candidate)
+            }
+            settingsWindow?.onRecordingChanged = { [weak self] recording in
+                guard let self, !self.preview else { return }
+                if recording {
+                    if let hotkey = self.hotkey { UnregisterEventHotKey(hotkey) }
+                    self.hotkey = nil
+                    self.registeredShortcut = nil
+                } else if let error = self.replaceOpenShortcut(self.settings.openShortcut) {
+                    self.message.stringValue = error
+                }
+            }
+        }
+        settingsWindow?.update(settings)
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        settingsWindow?.showWindow(nil)
+        settingsWindow?.window?.makeKeyAndOrderFront(nil)
+    }
+    func handleLocalShortcut(_ event: NSEvent) -> Bool {
+        let editingSearch = (panel?.firstResponder as? NSTextView)?.isFieldEditor == true
+        let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        let functionKeys: Set<UInt16> = [122,120,99,118,96,97,98,100,101,109,103,111,105,107,113,106,64,79,80,90]
+        let nativeEdit = flags.contains(.command) && [UInt16(0),6,7,8,9,16,51,117].contains(event.keyCode)
+        let textInput = !flags.contains(.command) && !functionKeys.contains(event.keyCode) &&
+            (flags.contains(.option) || (!flags.contains(.control) || event.keyCode != 49))
+        let protectsSearch = editingSearch && (nativeEdit || textInput)
+        if settings.previewShortcut?.matches(event) == true && !protectsSearch {
+            previewSelected(nil)
+            return true
+        }
+        if settings.deleteShortcut?.matches(event) == true && !protectsSearch {
+            if resultsReady { deleteSelected(nil) }
+            return true
+        }
+        return false
+    }
     @objc func openOptions(_ sender: NSButton) {
         optionsMenu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.minY), in: sender)
     }
     @objc func about(_ sender: Any?) {
         let alert = NSAlert()
         alert.messageText = "Mnevo"
-        alert.informativeText = "Local clipboard history.\n⌘⇧V opens history. Return or ⌘1–9 copies an item, then ⌘V pastes.\nHold still for 2 seconds to preview, or press Space. Escape returns to history."
+        let open = settings.openShortcut?.displayName ?? "the menu-bar icon"
+        let preview = settings.previewShortcut?.displayName ?? "More → Preview Selected"
+        alert.informativeText = "Local clipboard history.\nOpen with \(open). Return or ⌘1–9 copies an item, then ⌘V pastes.\nHold still for \(String(format: "%.1f", settings.hoverDelay)) seconds to preview, or use \(preview). Customize shortcuts and appearance in Settings (⌘,)."
         alert.runModal()
     }
     @objc func clearHistory(_ sender: Any?) {
@@ -186,25 +299,49 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         }
     }
     func setupHotkey() {
-        var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        let context = Unmanaged.passUnretained(self).toOpaque()
-        let callback: EventHandlerUPP = { _, _, context in
-            guard let context else { return OSStatus(eventNotHandledErr) }
-            let app = Unmanaged<App>.fromOpaque(context).takeUnretainedValue()
-            app.showHistory(nil)
-            return noErr
+        if let error = replaceOpenShortcut(settings.openShortcut) { message.stringValue = error }
+    }
+    func replaceOpenShortcut(_ shortcut: KeyboardShortcut?) -> String? {
+        if shortcut == registeredShortcut && (shortcut == nil || hotkey != nil) { return nil }
+        guard let shortcut else {
+            if let hotkey { UnregisterEventHotKey(hotkey) }
+            hotkey = nil
+            registeredShortcut = nil
+            return nil
         }
-        let installed = InstallEventHandler(GetApplicationEventTarget(), callback, 1, &type, context, &eventHandler)
-        guard installed == noErr else { message.stringValue = "Global shortcut unavailable. Open history from the menu bar."; return }
-        let identifier = EventHotKeyID(signature: OSType(0x434C4950), id: 1)
-        let result = RegisterEventHotKey(UInt32(kVK_ANSI_V), UInt32(cmdKey | shiftKey), identifier, GetApplicationEventTarget(), 0, &hotkey)
-        if result != noErr { message.stringValue = "⌘⇧V is in use. Open history from the menu bar." }
+        if eventHandler == nil {
+            var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+            let callback: EventHandlerUPP = { _, _, context in
+                guard let context else { return OSStatus(eventNotHandledErr) }
+                Unmanaged<App>.fromOpaque(context).takeUnretainedValue().showHistory(nil)
+                return noErr
+            }
+            let installed = InstallEventHandler(GetApplicationEventTarget(), callback, 1, &type,
+                Unmanaged.passUnretained(self).toOpaque(), &eventHandler)
+            guard installed == noErr else { return "Global shortcuts are unavailable. Use the menu-bar icon." }
+        }
+        var replacement: EventHotKeyRef?
+        let identifier = EventHotKeyID(signature: OSType(0x4D4E4556), id: 1)
+        let result = RegisterEventHotKey(UInt32(shortcut.keyCode), shortcut.carbonModifiers, identifier,
+                                       GetApplicationEventTarget(), 0, &replacement)
+        guard result == noErr else { return "\(shortcut.displayName) is already in use or unavailable. Choose another Open shortcut." }
+        if let hotkey { UnregisterEventHotKey(hotkey) }
+        hotkey = replacement
+        registeredShortcut = shortcut
+        return nil
     }
     func setupWindow() {
+        if accessibilityObserver == nil {
+            accessibilityObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+                guard let self else { return }
+                self.applyAppearance()
+                self.previewPane?.applyAppearance(self.settings)
+            }
+        }
         let screenHeight = NSScreen.main?.visibleFrame.height ?? 800
         panel = HistoryPanel(contentRect: NSRect(x: 0, y: 0, width: 520, height: min(640, screenHeight - 60)), styleMask: [.borderless, .resizable], backing: .buffered, defer: false)
         panel.title = preview ? "Mnevo Preview — Recording Off" : "Mnevo"
-        panel.appearance = NSAppearance(named: .darkAqua)
+        panel.appearance = settings.nsAppearance
         panel.minSize = NSSize(width: 420, height: 280)
         panel.isReleasedWhenClosed = false
         panel.isOpaque = false
@@ -214,16 +351,15 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         panel.hidesOnDeactivate = true
         panel.level = .floating
         panel.center()
-        let surface = NSView()
-        surface.wantsLayer = true
-        surface.layer?.cornerRadius = 12
-        surface.layer?.masksToBounds = true
+        let surface = AppearanceSurface()
+        surface.apply(settings)
         panel.contentView = surface
-        surface.layer?.backgroundColor = NSColor(calibratedWhite: 0.16, alpha: 1).cgColor
+        let content = surface.content
         (panel as? HistoryPanel)?.onHide = { [weak self] in self?.closePreview() }
         panel.acceptsMouseMovedEvents = true
         panel.delegate = self
         let name = NSTextField(labelWithString: "Mnevo")
+        nameLabel = name
         name.font = .systemFont(ofSize: 14, weight: .semibold)
         name.textColor = .secondaryLabelColor
         name.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -257,9 +393,13 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         table.delegate = self
         table.target = self
         table.action = #selector(copySelected(_:))
+        table.shortcutHandler = { [weak self] event in self?.handleLocalShortcut(event) ?? false }
         table.copySelection = { [weak self] in self?.copySelected(nil) }
         table.deleteSelection = { [weak self] in self?.deleteSelected(nil) }
-        table.hover = { [weak self] row in self?.hoverRow(row) }
+        table.hover = { [weak self] row in
+            guard let self, self.settings.hoverPreview else { return }
+            self.hoverRow(row, delay: self.settings.hoverDelay)
+        }
         table.didScroll = { [weak self] in self?.closePreview() }
         table.previewSelection = { [weak self] in
             guard let self, self.rows.indices.contains(self.table.selectedRow) else { return }
@@ -278,6 +418,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         let separator = NSBox()
         separator.boxType = .separator
         let clear = NSButton(title: "Clear all", target: self, action: #selector(clearHistory(_:)))
+        clearButton = clear
         clear.isBordered = false
         clear.font = .systemFont(ofSize: 12)
         message.stringValue = "Return to copy · ⌘V to paste"
@@ -291,27 +432,28 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         footer.spacing = 12
         for view in [header, scroll, separator, footer] {
             view.translatesAutoresizingMaskIntoConstraints = false
-            surface.addSubview(view)
+            content.addSubview(view)
         }
         NSLayoutConstraint.activate([
-            header.leadingAnchor.constraint(equalTo: surface.leadingAnchor, constant: 14),
-            header.trailingAnchor.constraint(equalTo: surface.trailingAnchor, constant: -12),
-            header.topAnchor.constraint(equalTo: surface.topAnchor, constant: 10),
+            header.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 14),
+            header.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
+            header.topAnchor.constraint(equalTo: content.topAnchor, constant: 10),
             header.heightAnchor.constraint(equalToConstant: 28),
             optionsButton.widthAnchor.constraint(equalToConstant: 24),
             scroll.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 8),
-            scroll.leadingAnchor.constraint(equalTo: surface.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: surface.trailingAnchor),
+            scroll.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             scroll.bottomAnchor.constraint(equalTo: separator.topAnchor, constant: -6),
             scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 120),
-            separator.leadingAnchor.constraint(equalTo: surface.leadingAnchor, constant: 12),
-            separator.trailingAnchor.constraint(equalTo: surface.trailingAnchor, constant: -12),
+            separator.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 12),
+            separator.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
             separator.bottomAnchor.constraint(equalTo: footer.topAnchor, constant: -5),
-            footer.leadingAnchor.constraint(equalTo: surface.leadingAnchor, constant: 14),
-            footer.trailingAnchor.constraint(equalTo: surface.trailingAnchor, constant: -14),
-            footer.bottomAnchor.constraint(equalTo: surface.bottomAnchor, constant: -9),
+            footer.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 14),
+            footer.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -14),
+            footer.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -9),
             footer.heightAnchor.constraint(equalToConstant: 22),
         ])
+        applyAppearance()
     }
     @objc func showHistory(_ sender: Any?) {
         if let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != ProcessInfo.processInfo.processIdentifier { previousApp = front }
@@ -367,7 +509,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
                     self.renderedQuery = query
                     self.renderedCursor = before
                     self.resultsReady = true
-                    let contentHeight = self.rows.reduce(CGFloat(90)) { $0 + ($1.has_thumbnail ? 64 : 30) }
+                    let contentHeight = self.rows.reduce(CGFloat(90)) { $0 + ($1.has_thumbnail && self.settings.showThumbnails ? 64 : 30) }
                     let maxHeight = min(640, (self.panel.screen?.visibleFrame.height ?? 800) - 60)
                     let height = min(maxHeight, max(220, contentHeight))
                     var frame = self.panel.frame
@@ -412,16 +554,20 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         return false
     }
     func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
-    func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat { rows[row].has_thumbnail ? 64 : 30 }
-    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { SelectionRow() }
+    func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat { rows[row].has_thumbnail && settings.showThumbnails ? 64 : 30 }
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        let view = SelectionRow()
+        view.selectionColor = settings.accentColor
+        return view
+    }
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         let entry = rows[row]
         let identifier = NSUserInterfaceItemIdentifier("clip")
         let cell = table.makeView(withIdentifier: identifier, owner: self) as? ClipCell ?? ClipCell()
         cell.identifier = identifier
         let cached = images.object(forKey: NSNumber(value: entry.id))
-        cell.configure(entry, shortcut: row + 1, image: cached)
-        if entry.has_thumbnail && cached == nil && !pendingImages.contains(entry.id) {
+        cell.configure(entry, shortcut: row + 1, image: cached, settings: settings)
+        if entry.has_thumbnail && settings.showThumbnails && cached == nil && !pendingImages.contains(entry.id) {
             pendingImages.insert(entry.id)
             let version = generation
             queue.async { [self] in
@@ -454,7 +600,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         previewPane?.dismiss()
         previewPane = nil
     }
-    func hoverRow(_ row: Int?, delay: TimeInterval = 2, focus: Bool = false) {
+    func hoverRow(_ row: Int?, delay: TimeInterval? = nil, focus: Bool = false) {
         guard let row, rows.indices.contains(row) else {
             pendingPreview?.cancel()
             hoveredID = nil
@@ -487,6 +633,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
                     let pane = self.previewPane ?? PreviewPane()
                     self.previewPane = pane
                     pane.onEscape = { [weak owner = self] in owner?.closePreview() }
+                    pane.applyAppearance(self.settings)
                     pane.show(entry: entry, info: info, bytes: bytes, beside: self.panel)
                     if focus {
                         pane.makeKeyAndOrderFront(nil)
@@ -496,7 +643,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
             }
         }
         pendingPreview = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + (delay ?? settings.hoverDelay), execute: work)
     }
     @objc func previewSelected(_ sender: Any?) { hoverRow(table.selectedRow, delay: 0, focus: true) }
     @objc func newestPage(_ sender: Any?) { cursor = 0; reload() }
@@ -570,13 +717,15 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
     static func main() {
         if CommandLine.arguments.contains("--self-test") {
             NSApplication.shared.finishLaunching()
-            do { try runNativeTests(); try runStorageTests(); try runWindowTests(); try runControllerTests(); try runDwellTests() }
+            do { try runNativeTests(); try runStorageTests(); try runWindowTests(); try runControllerTests(); try runSettingsTests(); try runSettingsWindowTests(); try runShortcutRecorderTests(); try runAppearanceTests(); try runStoragePathTests(); try runAppSettingsTests(); try runDwellTests() }
             catch { fputs("FAIL: \(error.localizedDescription)\n", stderr); exit(1) }
             return
         }
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
-        let delegate = App()
+        let suite = ProcessInfo.processInfo.environment["MNEVO_SETTINGS_SUITE"]
+        let defaults = suite.flatMap(UserDefaults.init(suiteName:)) ?? .standard
+        let delegate = App(settingsStore: SettingsStore(defaults: defaults))
         app.delegate = delegate
         withExtendedLifetime(delegate) { app.run() }
     }

@@ -1,6 +1,7 @@
 import AppKit
 
 final class PreviewPane: NSPanel {
+    let surface = AppearanceSurface()
     let image = NSImageView()
     let text = NSTextView()
     let scroll = NSScrollView()
@@ -22,11 +23,9 @@ final class PreviewPane: NSPanel {
         hidesOnDeactivate = true
         level = .floating
         appearance = NSAppearance(named: .darkAqua)
-        let surface = NSView()
-        surface.wantsLayer = true
-        surface.layer?.cornerRadius = 12
-        surface.layer?.backgroundColor = NSColor(calibratedWhite: 0.17, alpha: 1).cgColor
         contentView = surface
+        surface.apply(AppSettings())
+        let content = surface.content
         image.imageScaling = .scaleProportionallyDown
         image.setAccessibilityLabel("Image preview")
         text.isEditable = false
@@ -52,12 +51,12 @@ final class PreviewPane: NSPanel {
         separator.boxType = .separator
         for view in [image, scroll, separator, details] {
             view.translatesAutoresizingMaskIntoConstraints = false
-            surface.addSubview(view)
+            content.addSubview(view)
         }
         NSLayoutConstraint.activate([
-            image.topAnchor.constraint(equalTo: surface.topAnchor, constant: 16),
-            image.leadingAnchor.constraint(equalTo: surface.leadingAnchor, constant: 16),
-            image.trailingAnchor.constraint(equalTo: surface.trailingAnchor, constant: -16),
+            image.topAnchor.constraint(equalTo: content.topAnchor, constant: 16),
+            image.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 16),
+            image.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -16),
             image.bottomAnchor.constraint(equalTo: separator.topAnchor, constant: -16),
             scroll.topAnchor.constraint(equalTo: image.topAnchor),
             scroll.leadingAnchor.constraint(equalTo: image.leadingAnchor),
@@ -68,9 +67,16 @@ final class PreviewPane: NSPanel {
             separator.bottomAnchor.constraint(equalTo: details.topAnchor, constant: -12),
             details.leadingAnchor.constraint(equalTo: image.leadingAnchor),
             details.trailingAnchor.constraint(equalTo: image.trailingAnchor),
-            details.bottomAnchor.constraint(equalTo: surface.bottomAnchor, constant: -16),
+            details.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -16),
             details.heightAnchor.constraint(equalToConstant: 48),
         ])
+    }
+    func applyAppearance(_ settings: AppSettings) {
+        appearance = settings.nsAppearance
+        surface.apply(settings)
+        text.font = .systemFont(ofSize: CGFloat(settings.fontSize))
+        text.textColor = settings.bodyColor
+        details.textColor = settings.secondaryTextColor
     }
     func show(entry: Entry, info: PreviewInfo?, bytes: Data?, beside parent: NSPanel) {
         image.image = nil

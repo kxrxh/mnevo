@@ -9,9 +9,10 @@ final class HistoryPanel: NSPanel {
 }
 
 final class SelectionRow: NSTableRowView {
+    var selectionColor = NSColor(calibratedRed: 0.10, green: 0.40, blue: 0.82, alpha: 1)
     override func drawSelection(in dirtyRect: NSRect) {
         guard selectionHighlightStyle != .none else { return }
-        NSColor(calibratedRed: 0.10, green: 0.40, blue: 0.82, alpha: 1).setFill()
+        selectionColor.setFill()
         NSBezierPath(roundedRect: bounds.insetBy(dx: 4, dy: 1), xRadius: 7, yRadius: 7).fill()
     }
 }
@@ -20,6 +21,9 @@ final class ClipCell: NSTableCellView {
     let titleLabel = NSTextField(labelWithString: "")
     let shortcutLabel = NSTextField(labelWithString: "")
     let thumbnailView = NSImageView()
+    var selectionInk: NSColor = .white
+    var bodyInk: NSColor = .labelColor
+    var secondaryInk: NSColor = .secondaryLabelColor
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         titleLabel.font = .systemFont(ofSize: 14)
@@ -51,14 +55,23 @@ final class ClipCell: NSTableCellView {
     override var backgroundStyle: NSView.BackgroundStyle {
         didSet {
             let selected = backgroundStyle == .emphasized
-            titleLabel.textColor = selected ? .white : .labelColor
-            shortcutLabel.textColor = selected ? .white.withAlphaComponent(0.85) : .secondaryLabelColor
+            titleLabel.textColor = selected ? selectionInk : bodyInk
+            shortcutLabel.textColor = selected ? selectionInk : secondaryInk
         }
     }
-    func configure(_ entry: Entry, shortcut: Int, image: NSImage?) {
+    func configure(_ entry: Entry, shortcut: Int, image: NSImage?, settings: AppSettings) {
+        selectionInk = settings.accentColor.mnevoContrastingText
+        bodyInk = settings.bodyColor
+        secondaryInk = settings.secondaryTextColor
+        thumbnailView.contentTintColor = bodyInk
+        titleLabel.font = .systemFont(ofSize: CGFloat(settings.fontSize))
+        shortcutLabel.font = .systemFont(ofSize: CGFloat(settings.fontSize - 1), weight: .medium)
+        let selected = backgroundStyle == .emphasized
+        titleLabel.textColor = selected ? selectionInk : bodyInk
+        shortcutLabel.textColor = selected ? selectionInk : secondaryInk
         titleLabel.stringValue = entry.title.isEmpty ? entry.kind : entry.title
-        titleLabel.isHidden = entry.has_thumbnail
-        thumbnailView.isHidden = !entry.has_thumbnail
+        titleLabel.isHidden = entry.has_thumbnail && settings.showThumbnails
+        thumbnailView.isHidden = !entry.has_thumbnail || !settings.showThumbnails
         thumbnailView.image = image ?? NSImage(systemSymbolName: "photo", accessibilityDescription: "Image preview")
         shortcutLabel.stringValue = shortcut <= 9 ? "⌘ \(shortcut)" : ""
         setAccessibilityLabel("\(entry.kind): \(entry.title)")
