@@ -18,14 +18,16 @@ Right-click or Control-click the menu-bar icon for Open History, Settings, Pause
 
 Open **Settings** with **⌘,** or **More → Settings**. History and its preview close so they cannot cover the settings controls. Changes apply immediately and persist between launches.
 
-- General: record or disable the Open, Preview, and Delete shortcuts; enable hover previews and adjust their stationary delay from 1 to 5 seconds. Open defaults to **⌘⇧V**. Conflicting global shortcuts leave the previous binding in place.
+- General: show or hide the menu-bar icon, choose whether history opens at startup, configure Launch at login, record or disable the Open/Preview/Delete shortcuts, and adjust hover previews. Open defaults to **⌘⇧V**. Conflicting global shortcuts leave the previous binding in place.
 - Appearance: System/Light/Dark theme, background and selection colors, Solid/Frosted/Liquid Glass surfaces, backdrop opacity, corner radius, popup width, text size, and image thumbnails. Text and controls stay opaque. Reset Defaults restores the compact dark Solid appearance.
 
 Liquid Glass uses the native macOS 26+ effect; older systems use Frosted. Reduce Transparency switches effects to an opaque surface with matching text colors.
 
+When the icon is hidden, use the Open shortcut or reopen the running Mnevo app from Finder to open Settings. Launch at login uses macOS Login Items; a pending approval appears in Settings with a link to the system controls. Reset Defaults restores Mnevo preferences without changing the system login item. Keep the app in a permanent location before enabling login startup.
+
 The supplied build is for Apple silicon, targeting macOS 13+. It was tested on macOS 27.2.1; earlier macOS versions and Intel builds have not been run.
 
-Preview mode uses `--preview`, synthetic items, and recording disabled. Quit that preview before opening the app normally to start recording your own clipboard. No login item was installed.
+Preview mode uses `--preview`, synthetic items, and recording disabled. Quit that preview before opening the app normally to start recording your own clipboard. Launch at login is configured only through its Settings control; preview mode cannot change it.
 
 ## Storage and limits
 
@@ -73,7 +75,7 @@ Build artifacts default to `.build/`; set `CLIPKEEP_BUILD_DIR` to put them elsew
 
 Native checks use a uniquely named temporary pasteboard and isolated preferences, never the normal clipboard. They also register and release temporary modified F19/F20 shortcuts to verify conflict handling. A restrictive command sandbox can block those macOS services.
 
-Checks passed: 17 Rust tests, Clippy with warnings denied, rustfmt, and native checks for clipboard restoration, privacy markers, rich-only clips, previews, persistence, search/copy races, stationary dwell timing, settings recovery and validation, shortcut recording and conflicts, search editing, appearance lifecycle, accessibility color refresh, storage migration, and Settings layout. Visual inspection verified the compact popup, previews, ⌘, opening Settings, and both Settings tabs without the former top gap. macOS declined activating the command-launched test app, so its preview key-window assertion was skipped. Live recording on the user's general clipboard, the global Open shortcut in another app, VoiceOver, and pasting into destination apps were not exercised.
+Checks passed: 17 Rust tests, Clippy with warnings denied, rustfmt, and 20 native checks covering clipboard restoration, privacy markers, previews, persistence, search/copy races, dwell timing, settings recovery, shortcuts, appearance, migration, layout, Startup controls, and hidden-icon recovery. Login-control tests cover errors and pending approval through supplied callbacks. An isolated ad-hoc-signed test app successfully registered a native login item and then unregistered it; Mnevo's own login preference was not changed. Visual inspection verified the new General controls and their initial login state. A logout/login cycle, VoiceOver, and pasting into destination apps were not exercised.
 
 Reproduce the storage benchmark with a fresh destination path:
 

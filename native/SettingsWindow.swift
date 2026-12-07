@@ -68,6 +68,9 @@ private final class ShortcutRecorder: NSButton {
 
 final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     var onRecordingChanged: ((Bool) -> Void)?
+    var onLaunchAtLoginChange: ((Bool) -> String?)?
+    var onOpenLoginItemsSettings: (() -> Void)?
+    var onWindowBecameKey: (() -> Void)?
     private var settings: AppSettings
     private let onChange: (AppSettings) -> String?
     private var recorders: [String: ShortcutRecorder] = [:]
@@ -78,6 +81,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private var errorLabels: [NSTextField] = []
     private let themePopup = NSPopUpButton()
     private let surfacePopup = NSPopUpButton()
+    private var launchAtLoginEnabled = false
+    private var launchAtLoginCanChange = false
+    private var launchAtLoginNeedsApproval = false
+    private var loginStatus: NSTextField?
+    private var loginItemsButton: NSButton?
 
     init(settings: AppSettings, onChange: @escaping (AppSettings) -> String?) {
         self.settings = settings.normalized()
@@ -107,8 +115,17 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         self.settings = settings.normalized()
         refresh()
     }
+    func updateLaunchAtLogin(enabled: Bool, note: String, canChange: Bool = true, needsApproval: Bool = false) {
+        launchAtLoginEnabled = enabled
+        launchAtLoginCanChange = canChange
+        launchAtLoginNeedsApproval = needsApproval
+        loginStatus?.stringValue = note
+        loginStatus?.isHidden = note.isEmpty
+        refresh()
+    }
     func windowWillClose(_ notification: Notification) { recorders.values.forEach { $0.stopRecording() } }
     func windowDidResignKey(_ notification: Notification) { recorders.values.forEach { $0.stopRecording() } }
+    func windowDidBecomeKey(_ notification: Notification) { onWindowBecameKey?() }
 
     private func label(_ title: String, secondary: Bool = false) -> NSTextField {
         let view = NSTextField(wrappingLabelWithString: title)
@@ -233,7 +250,27 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         return row(title + ":", group)
     }
     private func generalPage() -> NSViewController {
-        page([
+        let login = checkbox("Launch at login", key: "launchAtLogin")
+        login.allowsMixedState = true
+        let status = label("", secondary: true)
+        status.identifier = NSUserInterfaceItemIdentifier("loginItemStatus")
+        status.isHidden = true
+        loginStatus = status
+        let loginItems = NSButton(title: "Login Items Settings…", target: self, action: #selector(openLoginItemsSettings))
+        loginItems.bezelStyle = .rounded
+        loginItems.identifier = NSUserInterfaceItemIdentifier("loginItemsSettings")
+        loginItems.setContentHuggingPriority(.required, for: .horizontal)
+        loginItemsButton = loginItems
+        let loginItemsGroup = NSStackView(views: [loginItems, NSView()])
+        return page([
+            heading("Startup"),
+            row("", checkbox("Show icon in menu bar", key: "showMenuBarIcon")),
+            row("", checkbox("Open history when Mnevo starts", key: "openHistoryOnLaunch")),
+            row("", login),
+            status,
+            row("", loginItemsGroup),
+            label("When the icon is hidden, use your Open history shortcut or reopen Mnevo from Finder to open Settings.", secondary: true),
+            separator(),
             heading("Keyboard shortcuts"),
             label("Click a shortcut, then press the keys you want. Escape cancels; the clear button disables that shortcut.", secondary: true),
             shortcutRow("Open history", key: "open", value: settings.openShortcut),
@@ -302,6 +339,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         checkboxes["hoverPreview"]?.state = settings.hoverPreview ? .on : .off
         checkboxes["useCustomBackground"]?.state = settings.useCustomBackground ? .on : .off
         checkboxes["showThumbnails"]?.state = settings.showThumbnails ? .on : .off
+        checkboxes["showMenuBarIcon"]?.state = settings.showMenuBarIcon ? .on : .off
+        checkboxes["openHistoryOnLaunch"]?.state = settings.openHistoryOnLaunch ? .on : .off
+        checkboxes["launchAtLogin"]?.state = launchAtLoginNeedsApproval ? .mixed : (launchAtLoginEnabled ? .on : .off)
+        checkboxes["launchAtLogin"]?.isEnabled = launchAtLoginCanChange
+        loginItemsButton?.isEnabled = launchAtLoginCanChange && onOpenLoginItemsSettings != nil
         themePopup.selectItem(at: AppTheme.allCases.firstIndex(of: settings.theme) ?? 0)
         surfacePopup.selectItem(at: SurfaceStyle.allCases.firstIndex(of: settings.surface) ?? 0)
         for (key, value) in [("opacity", settings.opacity), ("cornerRadius", settings.cornerRadius), ("popupWidth", settings.popupWidth), ("fontSize", settings.fontSize), ("hoverDelay", settings.hoverDelay)] { sliders[key]?.doubleValue = value }
@@ -332,15 +374,29 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     }
     @objc private func clearShortcut(_ sender: NSButton) { changeShortcut(sender.identifier?.rawValue ?? "", to: nil) }
     @objc private func toggle(_ sender: NSButton) {
+        if sender.identifier?.rawValue == "launchAtLogin" {
+            // Use the supplied system state instead of the checkbox's mixed-state cycle.
+            let enabled = !(launchAtLoginEnabled || launchAtLoginNeedsApproval)
+            if let error = onLaunchAtLoginChange?(enabled) {
+                errorLabels.forEach { $0.stringValue = error; $0.isHidden = false }
+            } else {
+                errorLabels.forEach { $0.stringValue = ""; $0.isHidden = true }
+            }
+            refresh()
+            return
+        }
         var candidate = settings
         switch sender.identifier?.rawValue {
         case "hoverPreview": candidate.hoverPreview = sender.state == .on
         case "useCustomBackground": candidate.useCustomBackground = sender.state == .on
         case "showThumbnails": candidate.showThumbnails = sender.state == .on
+        case "showMenuBarIcon": candidate.showMenuBarIcon = sender.state == .on
+        case "openHistoryOnLaunch": candidate.openHistoryOnLaunch = sender.state == .on
         default: return
         }
         apply(candidate)
     }
+    @objc private func openLoginItemsSettings() { onOpenLoginItemsSettings?() }
     @objc private func slide(_ sender: NSSlider) {
         var candidate = settings
         switch sender.identifier?.rawValue {

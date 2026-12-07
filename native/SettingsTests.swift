@@ -25,11 +25,19 @@ func runSettingsTests() throws {
     let loaded = SettingsStore(defaults: defaults).value
     try settingsCheck(loaded == chosen, "Settings should survive reopening the store, including disabled shortcuts")
 
+    defaults.set(Data("{\"showMenuBarIcon\":false,\"openHistoryOnLaunch\":false}".utf8), forKey: SettingsStore.storageKey)
+    let startup = SettingsStore(defaults: defaults).value
+    store.save(startup)
+    let encodedStartup = try JSONSerialization.jsonObject(with: JSONEncoder().encode(SettingsStore(defaults: defaults).value)) as? [String: Any]
+    try settingsCheck(encodedStartup?["showMenuBarIcon"] as? Bool == false && encodedStartup?["openHistoryOnLaunch"] as? Bool == false,
+                      "Hidden menu-bar and quiet-launch choices must survive reopening the settings store")
+
     defaults.set(Data("not JSON".utf8), forKey: SettingsStore.storageKey)
     try settingsCheck(SettingsStore(defaults: defaults).value == AppSettings(), "Corrupt settings must recover to defaults")
     defaults.set(Data("{\"theme\":\"light\",\"fontSize\":\"broken\",\"hoverDelay\":4}".utf8), forKey: SettingsStore.storageKey)
     let partial = SettingsStore(defaults: defaults).value
     try settingsCheck(partial.theme == .light && partial.hoverDelay == 4 && partial.fontSize == 14, "One invalid or missing field must not discard other stored choices")
+    try settingsCheck(partial.showMenuBarIcon && partial.openHistoryOnLaunch, "Older settings must preserve visible-icon and open-on-launch behavior")
 
     var limits = AppSettings()
     limits.opacity = -1; limits.cornerRadius = 300; limits.popupWidth = 10; limits.fontSize = 90; limits.hoverDelay = .infinity
@@ -73,11 +81,62 @@ func runSettingsWindowTests() throws {
     }
     guard let content = controller.window?.contentView,
           let hover = find("hoverPreview", in: content) as? NSButton else { throw SettingsTestFailure(message: "Settings window must expose a hover preview control") }
+    guard let icon = find("showMenuBarIcon", in: content) as? NSButton,
+          let startup = find("openHistoryOnLaunch", in: content) as? NSButton else {
+        throw SettingsTestFailure(message: "Settings window must expose menu-bar and startup controls")
+    }
+    icon.performClick(nil)
+    try settingsCheck(attempted?.showMenuBarIcon == false && icon.state == .on,
+                      "A rejected menu-bar change must send the candidate and restore its saved checkbox state")
+    startup.performClick(nil)
+    try settingsCheck(attempted?.openHistoryOnLaunch == false && startup.state == .on,
+                      "A rejected startup change must send the candidate and restore its saved checkbox state")
     hover.performClick(nil)
     try settingsCheck(attempted?.hoverPreview == false, "Changing a settings control must send the actual candidate")
     try settingsCheck(hover.state == .on, "A rejected change must restore the previously saved value")
     guard let error = find("settingsError", in: content) as? NSTextField else { throw SettingsTestFailure(message: "Settings must display rejected changes") }
     try settingsCheck(!error.isHidden && !error.stringValue.isEmpty, "A rejected change must show a visible error")
+    guard let login = find("launchAtLogin", in: content) as? NSButton,
+          let loginSettings = find("loginItemsSettings", in: content) as? NSButton,
+          let status = find("loginItemStatus", in: content) as? NSTextField else {
+        throw SettingsTestFailure(message: "Settings must expose system-managed login controls")
+    }
+    try settingsCheck(!login.isEnabled && !loginSettings.isEnabled, "Login controls must wait for actual system state")
+    var loginAttempt: Bool?
+    var loginChanges = 0
+    controller.onLaunchAtLoginChange = { enabled in loginAttempt = enabled; loginChanges += 1; return "System rejected this login item." }
+    controller.updateLaunchAtLogin(enabled: false, note: "Not registered")
+    login.performClick(nil)
+    try settingsCheck(loginAttempt == true && login.state == .off, "A failed login registration must restore actual system state; requested=\(String(describing: loginAttempt)), state=\(login.state.rawValue)")
+    try settingsCheck(error.stringValue == "System rejected this login item.", "Login registration errors must be shown inline")
+    controller.onLaunchAtLoginChange = { [weak controller] _ in
+        loginChanges += 1
+        controller?.updateLaunchAtLogin(enabled: true, note: "Approval required", needsApproval: true)
+        return nil
+    }
+    login.performClick(nil)
+    try settingsCheck(login.state == .mixed && status.stringValue == "Approval required" && !status.isHidden,
+                      "A successful callback must preserve a synchronous pending-approval state")
+    try settingsCheck(error.isHidden, "A successful login update must clear the previous error")
+    var loginSettingsOpened = false
+    controller.onOpenLoginItemsSettings = { loginSettingsOpened = true }
+    controller.updateLaunchAtLogin(enabled: true, note: "Approval required", needsApproval: true)
+    loginSettings.performClick(nil)
+    try settingsCheck(loginSettingsOpened, "Login Items Settings must invoke its supplied action")
+    var becameKey = false
+    controller.onWindowBecameKey = { becameKey = true }
+    controller.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification))
+    try settingsCheck(becameKey, "Returning to Settings must request fresh system state")
+    func resetButton(in view: NSView) -> NSButton? {
+        if let button = view as? NSButton, button.title == "Reset Defaults" { return button }
+        return view.subviews.lazy.compactMap { resetButton(in: $0) }.first
+    }
+    guard let reset = resetButton(in: content) else {
+        throw SettingsTestFailure(message: "Settings must expose Reset Defaults")
+    }
+    let changesBeforeReset = loginChanges
+    reset.performClick(nil)
+    try settingsCheck(loginChanges == changesBeforeReset && login.state == .mixed, "Reset Defaults must not alter the macOS login item")
     controller.window?.close()
     try runSettingsLayoutTests()
     print("PASS: native settings controls apply candidates and visibly revert rejected changes")

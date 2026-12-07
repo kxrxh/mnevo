@@ -1,5 +1,6 @@
 import AppKit
 import Carbon
+import ServiceManagement
 
 final class HistoryTable: NSTableView {
     var shortcutHandler: ((NSEvent) -> Bool)?
@@ -50,6 +51,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         }
         settings = value
         settingsStore?.save(value)
+        statusItem?.isVisible = value.showMenuBarIcon
         applyAppearance()
         closePreview()
         settingsWindow?.update(value)
@@ -182,8 +184,13 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
                 timer = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: true) { [weak self] _ in self?.poll() }
                 timer?.tolerance = 0.1
             }
-            showHistory(nil)
+            if preview || settings.openHistoryOnLaunch { showHistory(nil) }
         } catch { showFatal(error) }
+    }
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if settings.showMenuBarIcon { showHistory(nil) }
+        else { openSettings(nil) }
+        return false
     }
     func applicationWillTerminate(_ notification: Notification) {
         timer?.invalidate()
@@ -226,6 +233,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
             let quit = menu.addItem(withTitle: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
             quit.target = NSApplication.shared
         }
+        statusItem.isVisible = settings.showMenuBarIcon
     }
     @objc func statusItemClicked(_ sender: NSStatusBarButton) {
         let event = NSApplication.shared.currentEvent
@@ -286,11 +294,49 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
                     self.message.stringValue = error
                 }
             }
+            settingsWindow?.onLaunchAtLoginChange = { [weak self] enabled in self?.setLaunchAtLogin(enabled) }
+            settingsWindow?.onOpenLoginItemsSettings = { SMAppService.openSystemSettingsLoginItems() }
+            settingsWindow?.onWindowBecameKey = { [weak self] in self?.refreshLoginItemSettings() }
         }
         settingsWindow?.update(settings)
+        refreshLoginItemSettings()
         NSApplication.shared.activate(ignoringOtherApps: true)
         settingsWindow?.showWindow(nil)
         settingsWindow?.window?.makeKeyAndOrderFront(nil)
+    }
+    func refreshLoginItemSettings() {
+        guard !preview, Bundle.main.bundleURL.pathExtension == "app" else {
+            settingsWindow?.updateLaunchAtLogin(enabled: false, note: "Launch at login is available in the regular Mnevo app.", canChange: false)
+            return
+        }
+        switch SMAppService.mainApp.status {
+        case .enabled:
+            settingsWindow?.updateLaunchAtLogin(enabled: true, note: "Mnevo will start when you sign in.")
+        case .requiresApproval:
+            settingsWindow?.updateLaunchAtLogin(enabled: true, note: "Allow Mnevo in Login Items Settings to finish enabling it.", needsApproval: true)
+        case .notRegistered, .notFound:
+            // A new app may have no login-item record until its first registration.
+            settingsWindow?.updateLaunchAtLogin(enabled: false, note: "Start Mnevo automatically when you sign in.")
+        @unknown default:
+            settingsWindow?.updateLaunchAtLogin(enabled: false, note: "The login item status is unavailable.", canChange: false)
+        }
+    }
+    func setLaunchAtLogin(_ enabled: Bool) -> String? {
+        guard !preview, Bundle.main.bundleURL.pathExtension == "app" else { return "Open Mnevo.app to change launch at login." }
+        let service = SMAppService.mainApp
+        do {
+            if enabled {
+                if service.status != .enabled && service.status != .requiresApproval { try service.register() }
+            } else if service.status != .notRegistered {
+                try service.unregister()
+            }
+            refreshLoginItemSettings()
+            return nil
+        } catch {
+            refreshLoginItemSettings()
+            if enabled && service.status == .requiresApproval { return nil }
+            return "Could not change launch at login: \(error.localizedDescription)"
+        }
     }
     func handleLocalShortcut(_ event: NSEvent) -> Bool {
         let editingSearch = (panel?.firstResponder as? NSTextView)?.isFieldEditor == true
@@ -754,7 +800,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
     static func main() {
         if CommandLine.arguments.contains("--self-test") {
             NSApplication.shared.finishLaunching()
-            do { try runNativeTests(); try runStorageTests(); try runWindowTests(); try runPopupGeometryTests(); try runControllerTests(); try runSettingsTests(); try runSettingsWindowTests(); try runShortcutRecorderTests(); try runAppearanceTests(); try runStoragePathTests(); try runAppSettingsTests(); try runSearchEditingTests(); try runDwellTests() }
+            do { try runNativeTests(); try runStorageTests(); try runWindowTests(); try runPopupGeometryTests(); try runControllerTests(); try runSettingsTests(); try runSettingsWindowTests(); try runShortcutRecorderTests(); try runAppearanceTests(); try runStoragePathTests(); try runAppSettingsTests(); try runSearchEditingTests(); try runStartupSettingsTests(); try runDwellTests() }
             catch { fputs("FAIL: \(error.localizedDescription)\n", stderr); exit(1) }
             return
         }

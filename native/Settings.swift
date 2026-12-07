@@ -40,6 +40,8 @@ struct KeyboardShortcut: Codable, Equatable {
 }
 
 struct AppSettings: Codable, Equatable {
+    var showMenuBarIcon = true
+    var openHistoryOnLaunch = true
     var openShortcut: KeyboardShortcut? = KeyboardShortcut(keyCode: 9, modifiers: NSEvent.ModifierFlags([.command, .shift]).rawValue)
     var previewShortcut: KeyboardShortcut? = KeyboardShortcut(keyCode: 49, modifiers: 0)
     var deleteShortcut: KeyboardShortcut? = KeyboardShortcut(keyCode: 51, modifiers: 0)
@@ -58,7 +60,7 @@ struct AppSettings: Codable, Equatable {
 
     init() {}
     private enum CodingKeys: String, CodingKey {
-        case openShortcut, previewShortcut, deleteShortcut, theme, surface, useCustomBackground, backgroundHex, accentHex, opacity, cornerRadius, popupWidth, fontSize, showThumbnails, hoverPreview, hoverDelay
+        case showMenuBarIcon, openHistoryOnLaunch, openShortcut, previewShortcut, deleteShortcut, theme, surface, useCustomBackground, backgroundHex, accentHex, opacity, cornerRadius, popupWidth, fontSize, showThumbnails, hoverPreview, hoverDelay
     }
     init(from decoder: Decoder) throws {
         self.init()
@@ -71,6 +73,8 @@ struct AppSettings: Codable, Equatable {
             if (try? fields.decodeNil(forKey: key)) == true { return nil }
             return (try? fields.decode(KeyboardShortcut.self, forKey: key)) ?? fallback
         }
+        showMenuBarIcon = field(.showMenuBarIcon, showMenuBarIcon)
+        openHistoryOnLaunch = field(.openHistoryOnLaunch, openHistoryOnLaunch)
         openShortcut = shortcut(.openShortcut, openShortcut)
         previewShortcut = shortcut(.previewShortcut, previewShortcut)
         deleteShortcut = shortcut(.deleteShortcut, deleteShortcut)
@@ -84,6 +88,8 @@ struct AppSettings: Codable, Equatable {
     }
     func encode(to encoder: Encoder) throws {
         var fields = encoder.container(keyedBy: CodingKeys.self)
+        try fields.encode(showMenuBarIcon, forKey: .showMenuBarIcon)
+        try fields.encode(openHistoryOnLaunch, forKey: .openHistoryOnLaunch)
         try fields.encode(openShortcut, forKey: .openShortcut)
         try fields.encode(previewShortcut, forKey: .previewShortcut)
         try fields.encode(deleteShortcut, forKey: .deleteShortcut)

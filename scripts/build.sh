@@ -12,7 +12,7 @@ swiftc -O -target "$(uname -m)-apple-macos13.0" -swift-version 5 -module-cache-p
     -import-objc-header "$ROOT/native/Core.h" \
     "$ROOT/native/Settings.swift" "$ROOT/native/SettingsWindow.swift" "$ROOT/native/SettingsTests.swift" "$ROOT/native/Appearance.swift" "$ROOT/native/AppSettingsTests.swift" "$ROOT/native/StoragePaths.swift" "$ROOT/native/StoragePathTests.swift" "$ROOT/native/Preview.swift" "$ROOT/native/Views.swift" "$ROOT/native/Clipboard.swift" "$ROOT/native/Storage.swift" "$ROOT/native/Tests.swift" "$ROOT/native/GeometryTests.swift" "$ROOT/native/App.swift" \
     "$CARGO_TARGET_DIR/release/libclipkeep_core.a" \
-    -framework AppKit -framework Carbon -framework Security \
+    -framework AppKit -framework Carbon -framework Security -framework ServiceManagement \
     -o "$APP/Contents/MacOS/Mnevo"
 cp "$ROOT/native/Info.plist" "$APP/Contents/Info.plist"
 mkdir -p "$APP/Contents/Resources"
