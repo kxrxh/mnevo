@@ -66,7 +66,6 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         }
         panel.setFrame(frame, display: true)
         search.font = .systemFont(ofSize: CGFloat(settings.fontSize))
-        nameLabel?.textColor = settings.secondaryTextColor
         message.textColor = settings.secondaryTextColor
         emptyLabel.textColor = settings.secondaryTextColor
         clearButton?.contentTintColor = settings.bodyColor
@@ -92,7 +91,6 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
     var eventHandler: EventHandlerRef?
     var timer: Timer?
     var panel: NSPanel!
-    var nameLabel: NSTextField?
     var clearButton: NSButton?
     let search = NSSearchField()
     let table = HistoryTable()
@@ -231,6 +229,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
     }
     @objc func openSettings(_ sender: Any?) {
         closePreview()
+        panel?.orderOut(nil)
         if settingsWindow == nil {
             settingsWindow = SettingsWindowController(settings: settings) { [weak self] candidate in
                 self?.applySettings(candidate)
@@ -342,7 +341,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         panel = HistoryPanel(contentRect: NSRect(x: 0, y: 0, width: 520, height: min(640, screenHeight - 60)), styleMask: [.borderless, .resizable], backing: .buffered, defer: false)
         panel.title = preview ? "Mnevo Preview — Recording Off" : "Mnevo"
         panel.appearance = settings.nsAppearance
-        panel.minSize = NSSize(width: 420, height: 280)
+        panel.minSize = NSSize(width: 420, height: 148)
         panel.isReleasedWhenClosed = false
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -358,11 +357,6 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         (panel as? HistoryPanel)?.onHide = { [weak self] in self?.closePreview() }
         panel.acceptsMouseMovedEvents = true
         panel.delegate = self
-        let name = NSTextField(labelWithString: "Mnevo")
-        nameLabel = name
-        name.font = .systemFont(ofSize: 14, weight: .semibold)
-        name.textColor = .secondaryLabelColor
-        name.setContentCompressionResistancePriority(.required, for: .horizontal)
         search.placeholderString = "Search…"
         search.font = .systemFont(ofSize: 14)
         search.focusRingType = .none
@@ -373,7 +367,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         optionsButton.target = self
         optionsButton.action = #selector(openOptions(_:))
         optionsButton.toolTip = "More options"
-        let header = NSStackView(views: [name, search, optionsButton])
+        let header = NSStackView(views: [search, optionsButton])
         header.orientation = .horizontal
         header.spacing = 10
         let scroll = NSScrollView()
@@ -409,12 +403,10 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         scroll.documentView = table
         emptyLabel.font = .systemFont(ofSize: 13)
         emptyLabel.textColor = .secondaryLabelColor
+        emptyLabel.alignment = .center
+        emptyLabel.lineBreakMode = .byTruncatingTail
         emptyLabel.translatesAutoresizingMaskIntoConstraints = false
-        scroll.addSubview(emptyLabel)
-        NSLayoutConstraint.activate([
-            emptyLabel.centerXAnchor.constraint(equalTo: scroll.centerXAnchor),
-            emptyLabel.centerYAnchor.constraint(equalTo: scroll.centerYAnchor),
-        ])
+        content.addSubview(emptyLabel)
         let separator = NSBox()
         separator.boxType = .separator
         let clear = NSButton(title: "Clear all", target: self, action: #selector(clearHistory(_:)))
@@ -435,6 +427,9 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
             content.addSubview(view)
         }
         NSLayoutConstraint.activate([
+            emptyLabel.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 14),
+            emptyLabel.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -14),
+            emptyLabel.centerYAnchor.constraint(equalTo: scroll.centerYAnchor),
             header.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 14),
             header.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
             header.topAnchor.constraint(equalTo: content.topAnchor, constant: 10),
@@ -444,7 +439,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
             scroll.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             scroll.bottomAnchor.constraint(equalTo: separator.topAnchor, constant: -6),
-            scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 120),
+            scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 56),
             separator.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 12),
             separator.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
             separator.bottomAnchor.constraint(equalTo: footer.topAnchor, constant: -5),
@@ -511,7 +506,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
                     self.resultsReady = true
                     let contentHeight = self.rows.reduce(CGFloat(90)) { $0 + ($1.has_thumbnail && self.settings.showThumbnails ? 64 : 30) }
                     let maxHeight = min(640, (self.panel.screen?.visibleFrame.height ?? 800) - 60)
-                    let height = min(maxHeight, max(220, contentHeight))
+                    let height = min(maxHeight, self.rows.isEmpty ? 148 : max(220, contentHeight))
                     var frame = self.panel.frame
                     frame.origin.y += frame.height - height
                     frame.size.height = height
@@ -717,7 +712,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
     static func main() {
         if CommandLine.arguments.contains("--self-test") {
             NSApplication.shared.finishLaunching()
-            do { try runNativeTests(); try runStorageTests(); try runWindowTests(); try runControllerTests(); try runSettingsTests(); try runSettingsWindowTests(); try runShortcutRecorderTests(); try runAppearanceTests(); try runStoragePathTests(); try runAppSettingsTests(); try runDwellTests() }
+            do { try runNativeTests(); try runStorageTests(); try runWindowTests(); try runPopupGeometryTests(); try runControllerTests(); try runSettingsTests(); try runSettingsWindowTests(); try runShortcutRecorderTests(); try runAppearanceTests(); try runStoragePathTests(); try runAppSettingsTests(); try runDwellTests() }
             catch { fputs("FAIL: \(error.localizedDescription)\n", stderr); exit(1) }
             return
         }

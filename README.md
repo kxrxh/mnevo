@@ -9,10 +9,11 @@ Open `Mnevo.app`. Click its menu-bar icon or press **⌘⇧V**.
 - Type to search. Search matches all entered words, with prefixes; punctuation separates words.
 - Click an item, press Return, or use ⌘1–9 to copy it. Then use ⌘V in the destination app.
 - Hold the pointer still over an item for **2 seconds** to open its larger preview. Movement restarts the delay. Changing rows dismisses the previous preview.
+- The preview stays in a narrow, portrait pane beside history. Images scale down in their original proportions and cannot enlarge the window.
 - Press Space or choose **More → Preview Selected** for an immediate keyboard preview. Text previews accept keyboard focus and scrolling; Escape returns to history.
 - More contains pause/resume recording, older/newest pages, delete, storage information, and Quit. Clear all asks before deleting history.
 
-Open **Settings** with **⌘,** or **More → Settings**. Changes apply immediately and persist between launches.
+Open **Settings** with **⌘,** or **More → Settings**. History and its preview close so they cannot cover the settings controls. Changes apply immediately and persist between launches.
 
 - General: record or disable the Open, Preview, and Delete shortcuts; enable hover previews and adjust their stationary delay from 1 to 5 seconds. Open defaults to **⌘⇧V**. Conflicting global shortcuts leave the previous binding in place.
 - Appearance: System/Light/Dark theme, background and selection colors, Solid/Frosted/Liquid Glass surfaces, backdrop opacity, corner radius, popup width, text size, and image thumbnails. Text and controls stay opaque. Reset Defaults restores the compact dark Solid appearance.

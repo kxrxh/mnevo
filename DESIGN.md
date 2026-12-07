@@ -8,10 +8,6 @@ colors:
   selected-text: "#ffffff"
   selected-shortcut: "#ffffff"
 typography:
-  title:
-    fontFamily: "system-ui"
-    fontSize: "14px"
-    fontWeight: 600
   body:
     fontFamily: "system-ui"
     fontSize: "14px"
@@ -107,7 +103,7 @@ The default palette uses a shared dark surface for history and preview, with one
 - **History surface:** the main popup background.
 - **Preview surface:** the adjacent preview background, sharing the history appearance and material settings.
 - **Selected text and shortcuts:** the same fully opaque white or black ink, chosen for the stronger contrast against the configured selection color. The default blue uses white.
-- Native backgrounds use AppKit `labelColor` for body and preview text, and `secondaryLabelColor` for the title, unselected shortcuts, empty state, metadata, and footer hint. System appearance inherits macOS; Light uses `aqua`; the default Dark uses `darkAqua`.
+- Native backgrounds use AppKit `labelColor` for body and preview text, and `secondaryLabelColor` for unselected shortcuts, empty state, metadata, and footer hint. System appearance inherits macOS; Light uses `aqua`; the default Dark uses `darkAqua`.
 - With a custom Solid background, both body and secondary text use fully opaque white or black, chosen for the stronger contrast against that background. The same rule applies when Reduce Transparency resolves a material to Solid. Material surfaces retain semantic native text colors.
 
 Custom color wells store six-digit sRGB hex values. AppKit remains the rendering authority for colors and native controls.
@@ -116,7 +112,6 @@ Custom color wells store six-digit sRGB hex values. AppKit remains the rendering
 
 All interface text uses native system fonts through `NSFont`. The frontmatter's `system-ui` is its portable counterpart. The implementation leaves line heights and letter spacing to the native font system.
 
-- **Title:** semibold product name in the header.
 - **Body:** regular search text, row titles, and selectable preview text. Text size is configurable from 12 to 18 points in 1-point steps, defaulting to the frontmatter value.
 - **Shortcut:** medium-weight, right-aligned row shortcuts, one point smaller than the configured body size.
 - **Empty:** regular centered empty or no-results message.
@@ -129,15 +124,15 @@ Row titles truncate in the middle so path and URL endings remain useful. Footer 
 
 Measurements in the native implementation are logical points; the frontmatter uses portable pixel strings for the same numeric values.
 
-The history panel defaults to the frontmatter width. Settings adjusts it from 420 to 720 points in 20-point steps. It is borderless and resizable, with a declared minimum size of 420 × 280 points. After each list result, it requests a height equal to 90 points plus the row heights, with a 220-point floor and a ceiling of the smaller of 640 points or the visible screen height minus 60 points. AppKit also applies the panel's size constraints. Resizing preserves the top edge.
+The history panel defaults to the frontmatter width. Settings adjusts it from 420 to 720 points in 20-point steps. It is borderless and resizable, with a declared minimum size of 420 × 148 points. Empty history and no-results states request a compact 148-point height. Populated results request a height equal to 90 points plus the row heights, with a 220-point floor. Both use a ceiling of the smaller of 640 points or the visible screen height minus 60 points. AppKit also applies the panel's size constraints. Resizing preserves the top edge.
 
-The header is 28 points high, placed 10 points below the top, with a 14-point leading inset and 12-point trailing inset. It contains the product name, expanding search field, and 24-point More control with 10-point gaps. The list spans the popup width and starts 8 points below the header. It uses an overlay scrollbar that hides when unnecessary, with no table header or visible scroll border.
+The header is 28 points high, placed 10 points below the top, with a 14-point leading inset and 12-point trailing inset. It contains only the expanding search field and 24-point More control, separated by a 10-point gap. The list spans the popup width and starts 8 points below the header. It uses an overlay scrollbar that hides when unnecessary, with no table header or visible scroll border. The scroll area has a 56-point minimum height. The empty message is a sibling overlay outside the scroll view, centered vertically in the list region, with 14-point horizontal padding and centered text.
 
 Text rows are 30 points tall. With Show image thumbnails enabled, image rows are 64 points tall and contain a proportionally downscaled thumbnail in a 150 × 52-point frame. Disabling thumbnails presents their titles at the text-row height. Titles and thumbnails begin 12 points from the row edge; the shortcut column is 44 points wide, inset 12 points from the right. Selection is inset 4 points horizontally and 1 point vertically.
 
 The footer is 22 points high, with 14-point horizontal insets and a 9-point bottom inset. A native separator sits above it; Clear all is on the left and the flexible status is right-aligned.
 
-The preview is 400 points wide and matches its parent history popup height, with a safety cap at visible screen height minus 40 points. It aligns to the parent's top edge where space permits. It opens 8 points to the left of history, moves to the right when the left side does not fit, and clamps to the screen with an 8-point margin. Content has 16-point insets; a separator and a 48-point metadata area sit below it. This is a desktop window layout, with no web or mobile breakpoints.
+The preview is 400 points wide and at least 520 points tall, or matches its parent history popup height when taller. Its dimensions are capped to the visible screen minus 16 points. It aligns to the parent's top edge where space permits. It opens 8 points to the left of history, moves to the right when the left side does not fit, and clamps to the screen with an 8-point margin. Content has 16-point insets; a separator and a 48-point metadata area sit below it. Images align to the top and scale proportionally down to fit the content area; their natural size cannot enlarge the window. This is a desktop window layout, with no web or mobile breakpoints.
 
 Settings is a separate titled window with General and Appearance toolbar tabs. Its nominal content size is 620 × 600 points. Each page scrolls vertically when needed. A flipped document stays at least as tall as the scroll viewport, with the content stack anchored 24 points below its top and inset 26 points horizontally; extra room stays below the content. Groups have 15-point gaps. Rows align a 132-point label column with a 330-point control column across a 16-point gap. A compact, intrinsic-width Reset Defaults button stays at the bottom left, outside the scroll area, with validation errors alongside it.
 
@@ -179,7 +174,7 @@ Thumbnail data is generated with a maximum dimension of 256 pixels and accepted 
 
 ### Settings
 
-Settings opens from More, the application menu, or ⌘,. General and Appearance are native `NSTabViewController` toolbar tabs with gear and palette symbols; controls, focus, separators, and the selected-tab treatment follow AppKit.
+Settings opens from More, the application menu, or ⌘,. Opening it hides history and its preview so the floating panels do not cover the controls. General and Appearance are native `NSTabViewController` toolbar tabs with gear and palette symbols; controls, focus, separators, and the selected-tab treatment follow AppKit.
 
 General contains Open history, Preview, and Delete shortcut recorders. Defaults are ⇧⌘V, Space, and Delete respectively. Clicking a recorder shows “Type shortcut…”; the next supported key combination is recorded, Escape cancels, Tab leaves the recorder, and the adjacent clear control disables the action. Duplicate and reserved combinations display an inline error without replacing the saved settings. The global Open shortcut is suspended while recording, and an unavailable replacement retains the previous shortcut. Return, Escape, Tab, arrows, ⌘1–9, ⌘, and ⌘Q retain their navigation or application roles. The hover checkbox enables or disables its delay slider.
 

@@ -14,7 +14,7 @@ final class PreviewPane: NSPanel {
         owner?.makeKeyAndOrderFront(nil)
     }
     init() {
-        super.init(contentRect: NSRect(x: 0, y: 0, width: 400, height: 420), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 400, height: 520), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         title = "Item preview"
         isReleasedWhenClosed = false
         isOpaque = false
@@ -27,6 +27,10 @@ final class PreviewPane: NSPanel {
         surface.apply(AppSettings())
         let content = surface.content
         image.imageScaling = .scaleProportionallyDown
+        image.imageAlignment = .alignTop
+        // The image must shrink inside the pane rather than enlarge its window.
+        image.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        image.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
         image.setAccessibilityLabel("Image preview")
         text.isEditable = false
         text.isSelectable = true
@@ -47,6 +51,7 @@ final class PreviewPane: NSPanel {
         details.font = .systemFont(ofSize: 12)
         details.textColor = .secondaryLabelColor
         details.maximumNumberOfLines = 3
+        details.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let separator = NSBox()
         separator.boxType = .separator
         for view in [image, scroll, separator, details] {
@@ -91,12 +96,13 @@ final class PreviewPane: NSPanel {
         let stored = ByteCountFormatter.string(fromByteCount: entry.stored_bytes, countStyle: .file)
         details.stringValue = "\(entry.kind) · \(size) (stored: \(stored))" + ((info?.detail.isEmpty ?? true) ? "" : "\n\(info?.detail ?? "")")
         let screen = parent.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? parent.frame
-        let height = min(parent.frame.height, screen.height - 40)
-        var x = parent.frame.minX - 408
+        let width = min(400, screen.width - 16)
+        let height = min(max(520, parent.frame.height), screen.height - 16)
+        var x = parent.frame.minX - width - 8
         if x < screen.minX + 8 { x = parent.frame.maxX + 8 }
-        x = max(screen.minX + 8, min(x, screen.maxX - 408))
+        x = max(screen.minX + 8, min(x, screen.maxX - width - 8))
         let y = max(screen.minY + 8, min(parent.frame.maxY - height, screen.maxY - height - 8))
-        setFrame(NSRect(x: x, y: y, width: 400, height: height), display: true)
+        setFrame(NSRect(x: x, y: y, width: width, height: height), display: true)
         if self.parent == nil { parent.addChildWindow(self, ordered: .above) }
         orderFront(nil)
     }

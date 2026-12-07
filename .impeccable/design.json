@@ -26,10 +26,6 @@
       }
     },
     "typographyMeta": {
-      "title": {
-        "displayName": "Title",
-        "purpose": "Semibold product name in the header."
-      },
       "body": {
         "displayName": "Body",
         "purpose": "Search, row titles, and selectable preview text."
@@ -76,7 +72,7 @@
       "name": "Search",
       "kind": "input",
       "refersTo": "search",
-      "description": "Native search field; this browser illustration preserves the type size and placeholder, while AppKit owns the actual control appearance.",
+      "description": "Native search field in a header containing only search and the More control, separated by 10 points. This browser illustration preserves the type size and placeholder, while AppKit owns the actual control appearance.",
       "html": "<input class=\"ds-search\" type=\"search\" placeholder=\"Search…\" aria-label=\"Search clipboard history\">",
       "css": ".ds-search{color-scheme:dark;font:14px system-ui;width:280px;height:28px}.ds-search:focus-visible{outline:none}"
     },
@@ -124,15 +120,15 @@
       "name": "Adjacent text preview",
       "kind": "card",
       "refersTo": "preview-panel",
-      "description": "400-point companion panel matching its parent popup height, capped to the visible screen. The Preview shortcut (Space by default), Right Arrow, or More opens it immediately and focuses text; Escape returns to history. Hover waits for the configured stillness delay (2 seconds by default, 1–5 seconds) and can be disabled. It shares history theme, native material, backdrop opacity, radius, and text size. This snippet shows default Solid; AppKit owns actual shadows, materials, and placement.",
+      "description": "400-point-wide companion panel, at least 520 points tall or matching its parent popup height when taller, capped to the visible screen minus 16 points with an 8-point margin. Images align to the top and scale proportionally down; their natural size cannot enlarge the window. The Preview shortcut (Space by default), Right Arrow, or More opens it immediately and focuses text; Escape returns to history. Hover waits for the configured stillness delay (2 seconds by default, 1–5 seconds) and can be disabled. It shares history theme, native material, backdrop opacity, radius, and text size. This snippet shows default Solid; AppKit owns actual shadows, materials, and placement.",
       "html": "<div class=\"ds-preview\"><div class=\"ds-preview-body\" tabindex=\"0\">Project notes — local history, loaded on demand</div><div class=\"ds-preview-details\">Text · 52 bytes (stored: 52 bytes)</div></div>",
-      "css": ".ds-preview{display:flex;flex-direction:column;width:368px;height:248px;padding:16px;border-radius:12px;background:#292929;color:CanvasText;color-scheme:dark;font:14px system-ui}.ds-preview-body{flex:1;overflow:auto;white-space:pre-wrap;padding:4px;margin-bottom:16px}.ds-preview-body:focus-visible{outline:none}.ds-preview-details{height:48px;border-top:1px solid GrayText;padding-top:12px;font:12px system-ui;color:GrayText}"
+      "css": ".ds-preview{display:flex;flex-direction:column;width:368px;height:488px;padding:16px;border-radius:12px;background:#292929;color:CanvasText;color-scheme:dark;font:14px system-ui}.ds-preview-body{flex:1;overflow:auto;white-space:pre-wrap;padding:4px;margin-bottom:16px}.ds-preview-body:focus-visible{outline:none}.ds-preview-details{height:48px;border-top:1px solid GrayText;padding-top:12px;font:12px system-ui;color:GrayText}"
     },
     {
       "name": "Settings toolbar tabs",
       "kind": "nav",
       "refersTo": "settings-toolbar",
-      "description": "Native General and Appearance toolbar tabs in the separate Settings window. AppKit owns icons, focus, theme, and selected-tab rendering; this portable illustration records the two destinations.",
+      "description": "Native General and Appearance toolbar tabs in the separate Settings window. Opening Settings hides history and its preview so floating panels do not cover its controls. AppKit owns icons, focus, theme, and selected-tab rendering; this portable illustration records the two destinations.",
       "html": "<nav class=\"ds-settings-tabs\" aria-label=\"Settings\"><button class=\"ds-settings-tab ds-settings-tab-selected\" type=\"button\" aria-current=\"page\">General</button><button class=\"ds-settings-tab\" type=\"button\">Appearance</button></nav>",
       "css": ".ds-settings-tabs{display:flex;justify-content:center;gap:8px;padding:12px;background:#292929;color-scheme:dark}.ds-settings-tab{border:0;border-radius:8px;padding:10px 12px;background:transparent;color:GrayText;font:13px system-ui}.ds-settings-tab-selected{background:#3c3c3e;color:#0a84ff}.ds-settings-tab:hover{background:#363638}.ds-settings-tab:active{background:#424244}.ds-settings-tab:focus-visible{outline:2px solid Highlight;outline-offset:2px}"
     },
@@ -155,7 +151,13 @@
       "System typography, contrast-aware text, and native menus and alerts.",
       "Native General and Appearance toolbar tabs for persisted settings."
     ],
-    "rules": [],
+    "rules": [
+      "The popup header contains only search and More.",
+      "Empty history and no-results states use a compact 148-point height; the centered message has 14-point horizontal padding outside the scroll view. The scroll area has a 56-point minimum height.",
+      "Populated history requests 90 points plus row heights, with a 220-point floor and a ceiling of the smaller of 640 points or visible screen height minus 60 points.",
+      "Preview stays 400 points wide and at least 520 points tall, or matches taller history, with dimensions capped to the visible screen minus 16 points. Images align to the top and scale proportionally down without enlarging the window.",
+      "Opening Settings hides history and its preview."
+    ],
     "dos": [
       "Do preserve the compact dark Solid default, one history list, and native system typography.",
       "Do use the configured accent for the selected row and retain the visible ⌘1–9 shortcuts with fully opaque contrasting ink.",
