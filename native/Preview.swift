@@ -1,0 +1,103 @@
+import AppKit
+
+final class PreviewPane: NSPanel {
+    let image = NSImageView()
+    let text = NSTextView()
+    let scroll = NSScrollView()
+    let details = NSTextField(wrappingLabelWithString: "")
+    var onEscape: (() -> Void)?
+    override var canBecomeKey: Bool { true }
+    override func cancelOperation(_ sender: Any?) {
+        let owner = parent
+        onEscape?()
+        owner?.makeKeyAndOrderFront(nil)
+    }
+    init() {
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 400, height: 420), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        title = "Item preview"
+        isReleasedWhenClosed = false
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = true
+        hidesOnDeactivate = true
+        level = .floating
+        appearance = NSAppearance(named: .darkAqua)
+        let surface = NSView()
+        surface.wantsLayer = true
+        surface.layer?.cornerRadius = 12
+        surface.layer?.backgroundColor = NSColor(calibratedWhite: 0.17, alpha: 1).cgColor
+        contentView = surface
+        image.imageScaling = .scaleProportionallyDown
+        image.setAccessibilityLabel("Image preview")
+        text.isEditable = false
+        text.isSelectable = true
+        text.isRichText = false
+        text.drawsBackground = false
+        text.font = .systemFont(ofSize: 14)
+        text.textColor = .labelColor
+        text.textContainerInset = NSSize(width: 4, height: 4)
+        text.isVerticallyResizable = true
+        text.isHorizontallyResizable = false
+        text.autoresizingMask = [.width]
+        text.textContainer?.widthTracksTextView = true
+        text.setAccessibilityLabel("Text preview")
+        scroll.documentView = text
+        scroll.hasVerticalScroller = true
+        scroll.drawsBackground = false
+        scroll.autohidesScrollers = true
+        details.font = .systemFont(ofSize: 12)
+        details.textColor = .secondaryLabelColor
+        details.maximumNumberOfLines = 3
+        let separator = NSBox()
+        separator.boxType = .separator
+        for view in [image, scroll, separator, details] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            surface.addSubview(view)
+        }
+        NSLayoutConstraint.activate([
+            image.topAnchor.constraint(equalTo: surface.topAnchor, constant: 16),
+            image.leadingAnchor.constraint(equalTo: surface.leadingAnchor, constant: 16),
+            image.trailingAnchor.constraint(equalTo: surface.trailingAnchor, constant: -16),
+            image.bottomAnchor.constraint(equalTo: separator.topAnchor, constant: -16),
+            scroll.topAnchor.constraint(equalTo: image.topAnchor),
+            scroll.leadingAnchor.constraint(equalTo: image.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: image.trailingAnchor),
+            scroll.bottomAnchor.constraint(equalTo: image.bottomAnchor),
+            separator.leadingAnchor.constraint(equalTo: image.leadingAnchor),
+            separator.trailingAnchor.constraint(equalTo: image.trailingAnchor),
+            separator.bottomAnchor.constraint(equalTo: details.topAnchor, constant: -12),
+            details.leadingAnchor.constraint(equalTo: image.leadingAnchor),
+            details.trailingAnchor.constraint(equalTo: image.trailingAnchor),
+            details.bottomAnchor.constraint(equalTo: surface.bottomAnchor, constant: -16),
+            details.heightAnchor.constraint(equalToConstant: 48),
+        ])
+    }
+    func show(entry: Entry, info: PreviewInfo?, bytes: Data?, beside parent: NSPanel) {
+        image.image = nil
+        text.string = ""
+        let isImage = info?.kind == "image"
+        image.isHidden = !isImage
+        scroll.isHidden = isImage
+        if isImage, let bytes { image.image = NSImage(data: bytes) }
+        else { text.string = bytes.map { String(decoding: $0, as: UTF8.self) } ?? entry.title }
+        text.scrollToBeginningOfDocument(nil)
+        let size = ByteCountFormatter.string(fromByteCount: entry.raw_bytes, countStyle: .file)
+        let stored = ByteCountFormatter.string(fromByteCount: entry.stored_bytes, countStyle: .file)
+        details.stringValue = "\(entry.kind) · \(size) (stored: \(stored))" + ((info?.detail.isEmpty ?? true) ? "" : "\n\(info?.detail ?? "")")
+        let screen = parent.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? parent.frame
+        let height = min(parent.frame.height, screen.height - 40)
+        var x = parent.frame.minX - 408
+        if x < screen.minX + 8 { x = parent.frame.maxX + 8 }
+        x = max(screen.minX + 8, min(x, screen.maxX - 408))
+        let y = max(screen.minY + 8, min(parent.frame.maxY - height, screen.maxY - height - 8))
+        setFrame(NSRect(x: x, y: y, width: 400, height: height), display: true)
+        if self.parent == nil { parent.addChildWindow(self, ordered: .above) }
+        orderFront(nil)
+    }
+    func dismiss() {
+        parent?.removeChildWindow(self)
+        orderOut(nil)
+        image.image = nil
+        text.string = ""
+    }
+}
