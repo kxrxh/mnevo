@@ -108,6 +108,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
     var renderedCursor: Int64 = -1
     var copyAfterSearch = false
     var cursor: Int64 = 0
+    var pendingHistoryPoint: NSPoint?
     var pendingSearch: DispatchWorkItem?
     var generation = 0
     var previousApp: NSRunningApplication?
@@ -400,7 +401,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
             var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
             let callback: EventHandlerUPP = { _, _, context in
                 guard let context else { return OSStatus(eventNotHandledErr) }
-                Unmanaged<App>.fromOpaque(context).takeUnretainedValue().showHistory(nil)
+                Unmanaged<App>.fromOpaque(context).takeUnretainedValue().showHistory(at: NSEvent.mouseLocation)
                 return noErr
             }
             let installed = InstallEventHandler(GetApplicationEventTarget(), callback, 1, &type,
@@ -539,6 +540,18 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         applyAppearance()
     }
     @objc func showHistory(_ sender: Any?) {
+        showHistory(at: nil)
+    }
+    func historyScreen(at point: NSPoint?) -> NSScreen? {
+        if let point, let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }) { return screen }
+        return panel?.screen ?? NSScreen.main
+    }
+    func showHistory(at point: NSPoint?) {
+        pendingHistoryPoint = point
+        if let point, let visible = historyScreen(at: point)?.visibleFrame {
+            let size = NSSize(width: CGFloat(settings.popupWidth), height: panel.frame.height)
+            panel.setFrame(HistoryPanel.frame(at: point, size: size, within: visible), display: false)
+        }
         if let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != ProcessInfo.processInfo.processIdentifier { previousApp = front }
         cursor = 0
         NSApplication.shared.activate(ignoringOtherApps: true)
@@ -593,11 +606,17 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
                     self.renderedCursor = before
                     self.resultsReady = true
                     let contentHeight = self.rows.reduce(CGFloat(90)) { $0 + ($1.has_thumbnail && self.settings.showThumbnails ? 64 : 30) }
-                    let maxHeight = min(640, (self.panel.screen?.visibleFrame.height ?? 800) - 60)
+                    let visible = self.historyScreen(at: self.pendingHistoryPoint)?.visibleFrame
+                    let maxHeight = min(640, (visible?.height ?? 800) - 60)
                     let height = min(maxHeight, self.rows.isEmpty ? 148 : max(220, contentHeight))
                     var frame = self.panel.frame
                     frame.origin.y += frame.height - height
                     frame.size.height = height
+                    if let visible {
+                        let point = self.pendingHistoryPoint ?? NSPoint(x: frame.minX, y: frame.maxY)
+                        frame = HistoryPanel.frame(at: point, size: frame.size, within: visible)
+                    }
+                    self.pendingHistoryPoint = nil
                     self.panel.setFrame(frame, display: true)
                     self.table.reloadData()
                     self.emptyLabel.isHidden = !self.rows.isEmpty
@@ -800,7 +819,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
     static func main() {
         if CommandLine.arguments.contains("--self-test") {
             NSApplication.shared.finishLaunching()
-            do { try runNativeTests(); try runStorageTests(); try runWindowTests(); try runPopupGeometryTests(); try runControllerTests(); try runSettingsTests(); try runSettingsWindowTests(); try runShortcutRecorderTests(); try runAppearanceTests(); try runStoragePathTests(); try runAppSettingsTests(); try runSearchEditingTests(); try runStartupSettingsTests(); try runDwellTests() }
+            do { try runNativeTests(); try runStorageTests(); try runWindowTests(); try runPopupGeometryTests(); try runPointerGeometryTests(); try runPointerPopupTests(); try runControllerTests(); try runSettingsTests(); try runSettingsWindowTests(); try runShortcutRecorderTests(); try runAppearanceTests(); try runStoragePathTests(); try runAppSettingsTests(); try runSearchEditingTests(); try runStartupSettingsTests(); try runDwellTests() }
             catch { fputs("FAIL: \(error.localizedDescription)\n", stderr); exit(1) }
             return
         }

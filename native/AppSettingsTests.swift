@@ -1,5 +1,38 @@
 import AppKit
 
+func runPointerPopupTests() throws {
+    guard let screen = NSScreen.main else { throw ClipError(message: "Pointer placement requires a screen") }
+    let visible = screen.visibleFrame
+    let point = NSPoint(x: visible.minX + 40, y: visible.minY + 220)
+    let controller = App()
+    controller.storage = try Storage(path: ":memory:")
+    controller.setupWindow()
+    defer { controller.panel.close() }
+    func waitForRows(_ count: Int) -> Bool {
+        let deadline = Date().addingTimeInterval(1)
+        while Date() < deadline {
+            if controller.resultsReady && controller.rows.count == count { return true }
+            _ = RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.01))
+        }
+        return false
+    }
+    controller.showHistory(at: point)
+    guard waitForRows(0) else { throw ClipError(message: "Pointer-positioned history did not load") }
+    guard abs(controller.panel.frame.minX - point.x) <= 1 && abs(controller.panel.frame.maxY - point.y) <= 1 else {
+        throw ClipError(message: "The first history result moved the popup away from its requested pointer position: \(controller.panel.frame)")
+    }
+    for index in 0..<30 {
+        let text = "Pointer placement entry \(index)"
+        try controller.storage.save(Capture(title: text, kind: "Text", formats: [ClipFormat(item: 0, kind: "public.utf8-plain-text", data: Data(text.utf8))]))
+    }
+    controller.reload(immediate: true)
+    guard waitForRows(30) else { throw ClipError(message: "Growing history did not load") }
+    guard visible.insetBy(dx: 7, dy: 7).contains(controller.panel.frame) else {
+        throw ClipError(message: "History growth moved the pointer popup outside the visible screen: \(controller.panel.frame)")
+    }
+    print("PASS: shortcut placement survives initial async sizing and growing history stays on screen")
+}
+
 func runStartupSettingsTests() throws {
     let controller = App()
     controller.setupWindow()

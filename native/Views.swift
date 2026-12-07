@@ -1,6 +1,14 @@
 import AppKit
 
 final class HistoryPanel: NSPanel {
+    // The desired anchor is the top-left corner in AppKit's global coordinates.
+    static func frame(at point: NSPoint, size: NSSize, within visibleFrame: NSRect) -> NSRect {
+        let area = visibleFrame.insetBy(dx: 8, dy: 8)
+        let fitted = NSSize(width: min(size.width, area.width), height: min(size.height, area.height))
+        let x = min(max(point.x, area.minX), area.maxX - fitted.width)
+        let y = min(max(point.y - fitted.height, area.minY), area.maxY - fitted.height)
+        return NSRect(origin: NSPoint(x: x, y: y), size: fitted)
+    }
     var onHide: (() -> Void)?
     override func orderOut(_ sender: Any?) { onHide?(); super.orderOut(sender) }
     override var canBecomeKey: Bool { true }

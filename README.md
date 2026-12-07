@@ -6,6 +6,8 @@ A native macOS clipboard manager with a Rust storage core and a small AppKit int
 
 Open `Mnevo.app`. Click its menu-bar icon or press **⌘⇧V**.
 
+The global Open shortcut places history at the pointer on its current screen. The popup stays inside the available screen area, including when its content changes height.
+
 Right-click or Control-click the menu-bar icon for Open History, Settings, Pause/Resume Recording, Storage Info, Clear History, About, and Quit. Clearing history asks for confirmation.
 
 - Type to search. Search matches all entered words, with prefixes; punctuation separates words.
@@ -75,7 +77,7 @@ Build artifacts default to `.build/`; set `CLIPKEEP_BUILD_DIR` to put them elsew
 
 Native checks use a uniquely named temporary pasteboard and isolated preferences, never the normal clipboard. They also register and release temporary modified F19/F20 shortcuts to verify conflict handling. A restrictive command sandbox can block those macOS services.
 
-Checks passed: 17 Rust tests, Clippy with warnings denied, rustfmt, and 20 native checks covering clipboard restoration, privacy markers, previews, persistence, search/copy races, dwell timing, settings recovery, shortcuts, appearance, migration, layout, Startup controls, and hidden-icon recovery. Login-control tests cover errors and pending approval through supplied callbacks. An isolated ad-hoc-signed test app successfully registered a native login item and then unregistered it; Mnevo's own login preference was not changed. Visual inspection verified the new General controls and their initial login state. A logout/login cycle, VoiceOver, and pasting into destination apps were not exercised.
+Checks passed: 17 Rust tests, Clippy with warnings denied, rustfmt, and 22 native checks covering clipboard restoration, privacy markers, previews, persistence, search/copy races, dwell timing, settings recovery, shortcuts, appearance, migration, layout, Startup controls, hidden-icon recovery, and pointer placement through asynchronous resizing. Login-control tests cover errors and pending approval through supplied callbacks. An isolated ad-hoc-signed test app successfully registered a native login item and then unregistered it; Mnevo's own login preference was not changed. Visual inspection verified the new General controls and their initial login state. The preview key-window focus assertion was skipped when macOS declined test-app activation. A logout/login cycle, VoiceOver, and pasting into destination apps were not exercised.
 
 Reproduce the storage benchmark with a fresh destination path:
 

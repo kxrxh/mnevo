@@ -1,5 +1,32 @@
 import AppKit
 
+func runPointerGeometryTests() throws {
+    let cases: [(String, NSPoint, NSSize, NSRect, NSRect)] = [
+        ("interior", NSPoint(x: 200, y: 800), NSSize(width: 520, height: 640),
+         NSRect(x: 0, y: 0, width: 1440, height: 900), NSRect(x: 200, y: 160, width: 520, height: 640)),
+        ("bottom and right edges", NSPoint(x: 1435, y: 10), NSSize(width: 520, height: 640),
+         NSRect(x: 0, y: 0, width: 1440, height: 900), NSRect(x: 912, y: 8, width: 520, height: 640)),
+        ("top and left edges", NSPoint(x: -30, y: 950), NSSize(width: 520, height: 640),
+         NSRect(x: 0, y: 0, width: 1440, height: 900), NSRect(x: 8, y: 252, width: 520, height: 640)),
+        ("negative-origin display", NSPoint(x: -1800, y: 1000), NSSize(width: 520, height: 640),
+         NSRect(x: -1920, y: 80, width: 1920, height: 1080), NSRect(x: -1800, y: 360, width: 520, height: 640)),
+        ("vertically stacked display", NSPoint(x: 300, y: 1900), NSSize(width: 520, height: 640),
+         NSRect(x: 200, y: 1200, width: 1600, height: 900), NSRect(x: 300, y: 1260, width: 520, height: 640)),
+        ("oversized window", NSPoint(x: 300, y: -400), NSSize(width: 720, height: 640),
+         NSRect(x: 100, y: -800, width: 640, height: 480), NSRect(x: 108, y: -792, width: 624, height: 464))
+    ]
+    var failures: [String] = []
+    for (name, point, size, screen, expected) in cases {
+        let actual = HistoryPanel.frame(at: point, size: size, within: screen)
+        if actual != expected { failures.append("\(name): expected \(expected), found \(actual)") }
+    }
+    if !failures.isEmpty {
+        throw NSError(domain: "Mnevo.PointerGeometryTests", code: 1,
+                      userInfo: [NSLocalizedDescriptionKey: failures.joined(separator: "; ")])
+    }
+    print("PASS: pointer frame anchors and clamps across edges, offset displays and oversized windows")
+}
+
 func runPopupGeometryTests() throws {
     var failures: [String] = []
     func check(_ condition: @autoclosure () -> Bool, _ message: String) {
