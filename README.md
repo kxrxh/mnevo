@@ -6,6 +6,8 @@ A native macOS clipboard manager with a Rust storage core and a small AppKit int
 
 Open `Mnevo.app`. Click its menu-bar icon or press **⌘⇧V**.
 
+Right-click or Control-click the menu-bar icon for Open History, Settings, Pause/Resume Recording, Storage Info, Clear History, About, and Quit. Clearing history asks for confirmation.
+
 - Type to search. Search matches all entered words, with prefixes; punctuation separates words.
 - Standard macOS editing shortcuts work in search, including ⌘A to select all.
 - Click an item, press Return, or use ⌘1–9 to copy it. Then use ⌘V in the destination app.

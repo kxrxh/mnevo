@@ -150,6 +150,8 @@ Both panels default to gently curved corners using the panel radius token. Setti
 
 ### Search and header
 
+The menu-bar icon opens history on a left click. Right-click or Control-click opens a native context menu with Open History, Settings, Pause/Resume Recording, Storage Info, Clear History, About, and Quit. Opening the menu dismisses history and its preview. Clear History keeps the existing confirmation dialog; the recording title follows the current state in both menus.
+
 Search is an `NSSearchField` with the placeholder “Search…” and the accessibility label “Search clipboard history.” It receives focus when history opens. Its native focus ring is disabled. Typing resets pagination and starts a 120-millisecond debounced search. Down Arrow moves focus to the first row; Return copies the selected result; Escape closes history.
 
 The borderless More control uses the `ellipsis.circle` SF Symbol with the accessible name and tooltip “More options.” Its native menu contains Settings, newest and older page actions, delete, preview, pause/resume recording, storage information, About, and Quit. These actions are not a second navigation column.

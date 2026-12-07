@@ -31,7 +31,7 @@ final class HistoryTable: NSTableView {
     }
 }
 
-final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate, NSWindowDelegate {
+final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate, NSWindowDelegate, NSMenuItemValidation {
     let clipboard: NSPasteboard
     let settingsStore: SettingsStore?
     var settings: AppSettings
@@ -116,6 +116,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
     let emptyLabel = NSTextField(labelWithString: "Copy something to start your history.")
     let optionsButton = NSButton()
     let optionsMenu = NSMenu()
+    let statusMenu = NSMenu(title: "Mnevo")
     var previewPane: PreviewPane?
     var pendingPreview: DispatchWorkItem?
     var previewGeneration = 0
@@ -195,24 +196,52 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = NSImage(systemSymbolName: "clipboard", accessibilityDescription: "Mnevo clipboard history")
         statusItem.button?.target = self
-        statusItem.button?.action = #selector(showHistory(_:))
-        func action(_ title: String, _ selector: Selector, key: String = "") {
-            let item = optionsMenu.addItem(withTitle: title, action: selector, keyEquivalent: key)
+        statusItem.button?.action = #selector(statusItemClicked(_:))
+        statusItem.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        statusItem.button?.toolTip = "Mnevo — click for history, right-click for options"
+        func action(_ menu: NSMenu, _ title: String, _ selector: Selector, key: String = "") {
+            let item = menu.addItem(withTitle: title, action: selector, keyEquivalent: key)
             item.target = self
         }
-        action("Settings…", #selector(openSettings(_:)), key: ",")
+        action(optionsMenu, "Settings…", #selector(openSettings(_:)), key: ",")
         optionsMenu.addItem(.separator())
-        action("Newest Items", #selector(newestPage(_:)))
-        action("Older Items", #selector(olderPage(_:)))
-        action("Delete Selected", #selector(deleteSelected(_:)))
-        action("Preview Selected", #selector(previewSelected(_:)))
+        action(optionsMenu, "Newest Items", #selector(newestPage(_:)))
+        action(optionsMenu, "Older Items", #selector(olderPage(_:)))
+        action(optionsMenu, "Delete Selected", #selector(deleteSelected(_:)))
+        action(optionsMenu, "Preview Selected", #selector(previewSelected(_:)))
         optionsMenu.addItem(.separator())
-        action("Pause Recording", #selector(toggleRecording(_:)))
-        action("Storage Info", #selector(storageInfo(_:)))
-        action("About Mnevo", #selector(about(_:)))
-        optionsMenu.addItem(.separator())
-        let quit = optionsMenu.addItem(withTitle: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        quit.target = NSApplication.shared
+        action(optionsMenu, "Pause Recording", #selector(toggleRecording(_:)))
+        action(optionsMenu, "Storage Info", #selector(storageInfo(_:)))
+        action(optionsMenu, "About Mnevo", #selector(about(_:)))
+        action(statusMenu, "Open History", #selector(showHistory(_:)))
+        statusMenu.addItem(.separator())
+        action(statusMenu, "Settings…", #selector(openSettings(_:)), key: ",")
+        action(statusMenu, "Pause Recording", #selector(toggleRecording(_:)))
+        action(statusMenu, "Storage Info", #selector(storageInfo(_:)))
+        action(statusMenu, "Clear History…", #selector(clearHistory(_:)))
+        statusMenu.addItem(.separator())
+        action(statusMenu, "About Mnevo", #selector(about(_:)))
+        for menu in [optionsMenu, statusMenu] {
+            menu.addItem(.separator())
+            let quit = menu.addItem(withTitle: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+            quit.target = NSApplication.shared
+        }
+    }
+    @objc func statusItemClicked(_ sender: NSStatusBarButton) {
+        let event = NSApplication.shared.currentEvent
+        if event?.type == .rightMouseUp || (event?.type == .leftMouseUp && event?.modifierFlags.contains(.control) == true) {
+            panel?.orderOut(nil)
+            statusMenu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.minY), in: sender)
+        } else {
+            showHistory(nil)
+        }
+    }
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(toggleRecording(_:)) {
+            menuItem.title = recording ? "Pause Recording" : "Resume Recording"
+            return !preview
+        }
+        return true
     }
     func installMainMenu() {
         let menu = NSMenu()
