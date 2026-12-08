@@ -141,3 +141,54 @@ fn upgrades_legacy_search_index_without_losing_originals() {
     }
     std::fs::remove_file(path).unwrap();
 }
+
+#[test]
+fn upgrades_existing_history_with_pin_metadata_without_losing_originals() {
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let path = std::env::temp_dir().join(format!(
+        "mnevo-snippet-migration-{}-{nonce}.sqlite",
+        std::process::id()
+    ));
+    {
+        let db = Connection::open(&path).unwrap();
+        db.execute_batch(include_str!("../../../tests/fixtures/legacy_history.sql"))
+            .unwrap();
+        db.execute(
+            "INSERT INTO clips(id,title,kind) VALUES(1,'Legacy title','Text')",
+            [],
+        )
+        .unwrap();
+        db.execute("INSERT INTO reps(id,clip_id,item,kind,codec,raw_size,data) VALUES(1,1,0,'public.utf8-plain-text',0,7,?1)", [b"orchard".as_slice()]).unwrap();
+        db.execute(
+            "INSERT INTO search(rowid,title,body) VALUES(1,'Legacy title','orchard')",
+            [],
+        )
+        .unwrap();
+    }
+    {
+        let mut store = Store::open(&path).unwrap();
+        let original = store.list("orchard", 0).unwrap();
+        assert_eq!(original[0].id, 1);
+        assert!(!original[0].pinned);
+        assert!(original[0].custom_title.is_none());
+        assert_eq!(
+            store.read(1, 0, "public.utf8-plain-text").unwrap(),
+            b"orchard"
+        );
+        store.rename(1, "Legacy Snippet").unwrap();
+    }
+    {
+        let store = Store::open(&path).unwrap();
+        let entry = store.list("snippet", 0).unwrap();
+        assert!(entry[0].pinned);
+        assert_eq!(entry[0].custom_title.as_deref(), Some("Legacy Snippet"));
+        assert_eq!(
+            store.read(1, 0, "public.utf8-plain-text").unwrap(),
+            b"orchard"
+        );
+    }
+    std::fs::remove_file(path).unwrap();
+}

@@ -72,3 +72,5 @@ fn maintenance_json_dispatch_returns_counts_and_rejects_negative_limits() {
         .to_string_lossy()
         .contains("negative"));
 }
+
+mod snippets;

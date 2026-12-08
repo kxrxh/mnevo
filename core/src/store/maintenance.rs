@@ -47,7 +47,7 @@ impl Store {
 
     // Retention limits
 
-    /// Counts older entries beyond the limit; zero means unlimited.
+    /// Counts unpinned entries beyond the limit; zero means unlimited.
     pub fn prune_plan(&self, max_items: i64) -> Result<i64> {
         if self.pending.is_some() {
             return Err(Error::InvalidState("capture in progress"));
@@ -63,7 +63,7 @@ impl Store {
         Ok((count - max_items).max(0))
     }
 
-    /// Removes entries beyond the newest `max_items`; zero means unlimited.
+    /// Keeps pins plus the newest `max_items` unpinned entries; zero means unlimited.
     pub fn prune(&mut self, max_items: i64) -> Result<usize> {
         if self.pending.is_some() {
             return Err(Error::InvalidState("capture in progress"));

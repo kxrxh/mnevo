@@ -7,6 +7,7 @@ final class HistoryTable: NSTableView {
     var previewSelection: (() -> Void)?
     var hover: ((Int?) -> Void)?
     var didScroll: (() -> Void)?
+    var rowMenu: ((Int) -> NSMenu?)?
 
     // MARK: - Pointer and scroll events
 
@@ -34,6 +35,14 @@ final class HistoryTable: NSTableView {
     }
 
     override func mouseExited(with event: NSEvent) { hover?(nil) }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let row = row(at: convert(event.locationInWindow, from: nil))
+        guard isEnabled, row >= 0 else { return nil }
+        selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        window?.makeFirstResponder(self)
+        return rowMenu?(row)
+    }
 
     // MARK: - Keyboard events
 

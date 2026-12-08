@@ -2,24 +2,26 @@ import AppKit
 
 extension AppDelegate {
     var knownEmptyHistory: Bool {
-        resultsReady && renderedQuery == "" && renderedCursor == 0 && rows.isEmpty
+        resultsReady && renderedQuery == "" && renderedCursor == nil && rows.isEmpty
     }
 
     var canUseSelection: Bool {
         resultsReady && !restoring && !storageOperationPending
+            && snippetEditor == nil && panel?.attachedSheet == nil
             && rows.indices.contains(table.selectedRow)
     }
 
     // MARK: - Enabled controls
 
     func refreshHistoryControls() {
-        let paging = hasMore || cursor > 0
+        let paging = hasMore || cursor != nil
         newest.isHidden = !paging
         older.isHidden = !paging
-        newest.isEnabled = resultsReady && cursor > 0 && !storageOperationPending && !restoring
+        newest.isEnabled = resultsReady && cursor != nil && !storageOperationPending && !restoring
         older.isEnabled = resultsReady && hasMore && !storageOperationPending && !restoring
         clearButton?.isEnabled = !storageOperationPending && !restoring && !knownEmptyHistory
-        table.isEnabled = resultsReady && !storageOperationPending && !restoring
+        table.isEnabled =
+            resultsReady && !storageOperationPending && !restoring && snippetEditor == nil
     }
 
     // MARK: - Status message priority
@@ -49,7 +51,7 @@ extension AppDelegate {
             message.stringValue =
                 settings.openShortcut.map { "Open with \($0.displayName)" } ?? "Settings: ⌘,"
         } else if rows.isEmpty {
-            message.stringValue = cursor > 0 ? "Use Newest to go back" : "Try another search"
+            message.stringValue = cursor != nil ? "Use Newest to go back" : "Try another search"
         } else {
             message.stringValue = "Return to copy · ⌘V to paste"
         }

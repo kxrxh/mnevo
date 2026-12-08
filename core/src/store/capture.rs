@@ -97,6 +97,8 @@ impl Store {
 
         let id = pending.id;
         let digest = pending.digest.clone().finalize();
+        sql::COPY_SNIPPET.execute(&self.db, params![digest.as_slice(), id])?;
+        sql::INDEX_NAME.execute(&self.db, [id])?;
         sql::DELETE_DUPLICATE.execute(&self.db, [digest.as_slice()])?;
         sql::SET_DIGEST.execute(&self.db, params![digest.as_slice(), id])?;
         sql::COMMIT_CAPTURE.run(&self.db)?;

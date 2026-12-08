@@ -43,6 +43,10 @@ final class ClipCell: NSTableCellView {
     let titleLabel = NSTextField(labelWithString: "")
     let shortcutLabel = NSTextField(labelWithString: "")
     let thumbnailView = NSImageView()
+    let pinView = NSImageView()
+    private var titleLeading: NSLayoutConstraint!
+    private var titleAfterThumbnail: NSLayoutConstraint!
+    private var thumbnailLeading: NSLayoutConstraint!
     var selectionInk: NSColor = .white
     var bodyInk: NSColor = .labelColor
     var secondaryInk: NSColor = .secondaryLabelColor
@@ -62,23 +66,36 @@ final class ClipCell: NSTableCellView {
 
         thumbnailView.imageScaling = .scaleProportionallyDown
         thumbnailView.imageAlignment = .alignLeft
+        pinView.image = NSImage(systemSymbolName: "pin.fill", accessibilityDescription: "Pinned")
+        pinView.setAccessibilityLabel("Pinned")
+        pinView.setAccessibilityElement(false)
+        pinView.isHidden = true
 
-        for view in [titleLabel, shortcutLabel, thumbnailView] {
+        for view in [titleLabel, shortcutLabel, thumbnailView, pinView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
+        titleLeading = titleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12)
+        titleAfterThumbnail = titleLabel.leadingAnchor.constraint(
+            equalTo: thumbnailView.trailingAnchor, constant: 12)
+        thumbnailLeading = thumbnailView.leadingAnchor.constraint(
+            equalTo: leadingAnchor, constant: 12)
         NSLayoutConstraint.activate([
-            titleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            titleLeading,
             titleLabel.trailingAnchor.constraint(
                 equalTo: shortcutLabel.leadingAnchor, constant: -12),
             titleLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
             shortcutLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
             shortcutLabel.widthAnchor.constraint(equalToConstant: 44),
             shortcutLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
-            thumbnailView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            thumbnailLeading,
             thumbnailView.centerYAnchor.constraint(equalTo: centerYAnchor),
             thumbnailView.widthAnchor.constraint(equalToConstant: 150),
             thumbnailView.heightAnchor.constraint(equalToConstant: 52),
+            pinView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            pinView.centerYAnchor.constraint(equalTo: centerYAnchor),
+            pinView.widthAnchor.constraint(equalToConstant: 12),
+            pinView.heightAnchor.constraint(equalToConstant: 14),
         ])
 
         textField = titleLabel
@@ -92,6 +109,7 @@ final class ClipCell: NSTableCellView {
             let selected = backgroundStyle == .emphasized
             titleLabel.textColor = selected ? selectionInk : bodyInk
             shortcutLabel.textColor = selected ? selectionInk : secondaryInk
+            pinView.contentTintColor = selected ? selectionInk : secondaryInk
         }
     }
 
@@ -106,14 +124,23 @@ final class ClipCell: NSTableCellView {
         let selected = backgroundStyle == .emphasized
         titleLabel.textColor = selected ? selectionInk : bodyInk
         shortcutLabel.textColor = selected ? selectionInk : secondaryInk
+        pinView.contentTintColor = selected ? selectionInk : secondaryInk
 
         titleLabel.stringValue = entry.title.isEmpty ? entry.kind : entry.title
-        titleLabel.isHidden = entry.hasThumbnail && settings.showThumbnails
-        thumbnailView.isHidden = !entry.hasThumbnail || !settings.showThumbnails
+        let showsImage = entry.hasThumbnail && settings.showThumbnails
+        let namedImage = showsImage && entry.customTitle != nil
+        titleLabel.isHidden = showsImage && !namedImage
+        thumbnailView.isHidden = !showsImage
+        pinView.isHidden = !entry.pinned
+        titleLeading.constant = entry.pinned ? 30 : 12
+        thumbnailLeading.constant = titleLeading.constant
+        titleLeading.isActive = false
+        titleAfterThumbnail.isActive = false
+        (namedImage ? titleAfterThumbnail : titleLeading)?.isActive = true
         thumbnailView.image =
             image ?? NSImage(systemSymbolName: "photo", accessibilityDescription: "Image preview")
         shortcutLabel.stringValue = shortcut <= 9 ? "⌘ \(shortcut)" : ""
-        setAccessibilityLabel("\(entry.kind): \(entry.title)")
+        setAccessibilityLabel("\(entry.pinned ? "Pinned, " : "")\(entry.kind): \(entry.title)")
         toolTip = entry.title
     }
 }

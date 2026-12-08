@@ -64,6 +64,8 @@ After startup, storage work runs on `storageQueue`; AppKit updates return to the
 
 The database lives at `~/Library/Application Support/Mnevo/history.sqlite`. Preserve the C ABI, stored format identifiers and migration behavior when changing storage. Original clipboard formats stay lossless; thumbnails and preview content have separate limits.
 
+Pins and custom names are metadata; naming never changes the original clipboard bytes. History pages sort by pin status and capture ID, and return a cursor containing both values. Keep that cursor intact when requesting the next page. Pinned items sit outside the history limit and survive Clear History; explicit deletion still removes them.
+
 Storage uses rollback journaling (`DELETE`) with `synchronous=EXTRA`, chosen for faster image captures in a 100k-entry text/PNG benchmark on macOS. Existing WAL databases are converted by SQLite when opened.
 
 SQL is embedded from `core/sql/`; the build checks every query against fresh and migrated in-memory schemas using the bundled SQLite version. Runtime values are bound separately. The connection caches at most 16 statements and clears their bindings on return. `core/src/error.rs` distinguishes input, state, data and database failures; database errors keep the query filename and original SQLite cause. Row conversions and payload limits are still checked at runtime.

@@ -61,6 +61,7 @@ extension AppDelegate {
     // MARK: - History-window shortcuts
 
     func handleLocalShortcut(_ event: NSEvent) -> Bool {
+        guard snippetEditor == nil, panel?.attachedSheet == nil else { return false }
         let editingSearch = (panel?.firstResponder as? NSTextView)?.isFieldEditor == true
         let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
         let functionKeys: Set<UInt16> = [

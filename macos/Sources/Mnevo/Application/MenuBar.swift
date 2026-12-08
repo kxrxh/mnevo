@@ -1,6 +1,6 @@
 import AppKit
 
-extension AppDelegate: NSMenuItemValidation {
+extension AppDelegate: NSMenuItemValidation, NSMenuDelegate {
     // MARK: - Menu construction
 
     func setupMenu() {
@@ -21,6 +21,7 @@ extension AppDelegate: NSMenuItemValidation {
         optionsMenu.addItem(.separator())
         addAction(optionsMenu, "Newest Items", #selector(newestPage(_:)))
         addAction(optionsMenu, "Older Items", #selector(olderPage(_:)))
+        addSnippetActions(to: optionsMenu)
         addAction(optionsMenu, "Delete Selected", #selector(deleteSelected(_:)))
         addAction(optionsMenu, "Preview Selected", #selector(previewSelected(_:)))
         optionsMenu.addItem(.separator())
@@ -28,6 +29,7 @@ extension AppDelegate: NSMenuItemValidation {
         addAction(optionsMenu, "Storage Info", #selector(storageInfo(_:)))
         addAction(optionsMenu, "Quick Guide…", #selector(openGuide(_:)))
         addAction(optionsMenu, "About Mnevo", #selector(about(_:)))
+        optionsMenu.delegate = self
 
         addAction(statusMenu, "Open History", #selector(showHistory(_:)))
         statusMenu.addItem(.separator())
@@ -67,9 +69,34 @@ extension AppDelegate: NSMenuItemValidation {
         optionsMenu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.minY), in: sender)
     }
 
+    func menuWillOpen(_ menu: NSMenu) {
+        guard menu === optionsMenu else { return }
+        let entry = entryForAction(nil)
+        let selectionActions: Set<Selector> = [
+            #selector(togglePinSelected(_:)), #selector(renameSelected(_:)),
+            #selector(deleteSelected(_:)), #selector(previewSelected(_:)),
+        ]
+        for item in menu.items {
+            guard let action = item.action, selectionActions.contains(action) else { continue }
+            // Preserve an empty selection too; a refresh must not give this menu a new target.
+            item.representedObject = entry.map { $0 as Any } ?? NSNull()
+        }
+        menu.update()
+    }
+
     // MARK: - Available actions
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(togglePinSelected(_:)) {
+            guard let entry = entryForAction(menuItem) else { return false }
+            menuItem.title = entry.pinned ? "Unpin" : "Pin to Top"
+            return true
+        }
+        if menuItem.action == #selector(renameSelected(_:)) {
+            guard let entry = entryForAction(menuItem) else { return false }
+            menuItem.title = entry.customTitle == nil ? "Name Snippet…" : "Rename Snippet…"
+            return true
+        }
         if menuItem.action == #selector(toggleRecording(_:)) {
             menuItem.title = recording ? "Pause Recording" : "Resume Recording"
             return !preview
@@ -80,13 +107,13 @@ extension AppDelegate: NSMenuItemValidation {
         if menuItem.action == #selector(deleteSelected(_:))
             || menuItem.action == #selector(previewSelected(_:))
         {
-            return canUseSelection
+            return entryForAction(menuItem) != nil
         }
         if menuItem.action == #selector(olderPage(_:)) {
             return resultsReady && hasMore && !storageOperationPending
         }
         if menuItem.action == #selector(newestPage(_:)) {
-            return resultsReady && cursor > 0 && !storageOperationPending
+            return resultsReady && cursor != nil && !storageOperationPending
         }
         if menuItem.action == #selector(closeFrontWindow(_:)) {
             return NSApplication.shared.keyWindow != nil && NSApplication.shared.modalWindow == nil

@@ -3,7 +3,7 @@ import AppKit
 extension AppDelegate: NSSearchFieldDelegate {
     // MARK: - Asynchronous history loading
 
-    func reload(immediate: Bool = false) {
+    func reload(immediate: Bool = false, selecting selectionID: Int64? = nil) {
         closePreview()
         pendingSearch?.cancel()
         generation += 1
@@ -28,11 +28,11 @@ extension AppDelegate: NSSearchFieldDelegate {
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             do {
-                let result = try self.storage.json(
-                    "list-page", id: before, query: query, as: HistoryPage.self)
+                let result = try self.storage.page(query: query, before: before)
                 DispatchQueue.main.async { [self] in
                     guard self.generation == requestGeneration else { return }
-                    self.presentHistoryPage(result, query: query, before: before)
+                    self.presentHistoryPage(
+                        result, query: query, before: before, selecting: selectionID)
                 }
             } catch {
                 DispatchQueue.main.async {
@@ -46,9 +46,12 @@ extension AppDelegate: NSSearchFieldDelegate {
         storageQueue.asyncAfter(deadline: .now() + (immediate ? 0 : 0.12), execute: work)
     }
 
-    private func presentHistoryPage(_ page: HistoryPage, query: String, before: Int64) {
+    private func presentHistoryPage(
+        _ page: HistoryPage, query: String, before: HistoryCursor?, selecting selectionID: Int64?
+    ) {
         rows = page.entries
         hasMore = page.hasMore
+        nextCursor = page.nextCursor
         renderedQuery = query
         renderedCursor = before
         resultsReady = true
@@ -56,7 +59,7 @@ extension AppDelegate: NSSearchFieldDelegate {
         table.reloadData()
         emptyLabel.isHidden = !rows.isEmpty
         emptyLabel.stringValue =
-            before > 0
+            before != nil
             ? "No older items."
             : query.isEmpty
                 ? (!recording && !preview
@@ -65,7 +68,8 @@ extension AppDelegate: NSSearchFieldDelegate {
                 : "No matching items."
         if !rows.isEmpty {
             table.selectRowIndexes(
-                IndexSet(integer: 0), byExtendingSelection: false)
+                IndexSet(integer: rows.firstIndex { $0.id == selectionID } ?? 0),
+                byExtendingSelection: false)
         }
         updateHistoryStatus()
         if copyAfterSearch {
@@ -81,6 +85,7 @@ extension AppDelegate: NSSearchFieldDelegate {
         resultsReady = false
         copyAfterSearch = false
         hasMore = false
+        nextCursor = nil
         historyLoadFailed = true
         resizeHistoryToContents()
         table.reloadData()
@@ -96,7 +101,7 @@ extension AppDelegate: NSSearchFieldDelegate {
     @objc func retryHistory(_ sender: Any?) {
         if search.stringValue.utf8.count > 1024 {
             search.stringValue = ""
-            cursor = 0
+            cursor = nil
         }
         copyAfterSearch = false
         reload(immediate: true)
@@ -107,7 +112,7 @@ extension AppDelegate: NSSearchFieldDelegate {
     @objc func searchChanged(_ sender: Any?) {
         guard search.stringValue != requestedQuery else { return }
         copyAfterSearch = false
-        cursor = 0
+        cursor = nil
         reload()
     }
 

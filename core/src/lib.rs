@@ -7,7 +7,7 @@ mod store;
 mod text;
 
 pub use error::Error;
-pub use models::{Entry, Page, Representation};
+pub use models::{Entry, HistoryCursor, Page, Representation};
 pub use store::Store;
 pub use text::html_plain;
 

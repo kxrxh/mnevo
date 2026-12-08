@@ -5,20 +5,21 @@ extension AppDelegate {
 
     @objc func newestPage(_ sender: Any?) {
         guard resultsReady, !storageOperationPending else { return }
-        cursor = 0
+        cursor = nil
         reload()
     }
 
     @objc func olderPage(_ sender: Any?) {
-        guard resultsReady, hasMore, !storageOperationPending, let last = rows.last else { return }
-        cursor = last.id
+        guard resultsReady, hasMore, !storageOperationPending, let nextCursor else { return }
+        cursor = nextCursor
         reload()
     }
 
     // MARK: - Restore the selection to the clipboard
 
     @objc func copySelected(_ sender: Any?) {
-        guard !restoring, !storageOperationPending else { return }
+        guard !restoring, !storageOperationPending, snippetEditor == nil, panel.attachedSheet == nil
+        else { return }
         if historyLoadFailed {
             retryHistory(nil)
             return
@@ -61,8 +62,8 @@ extension AppDelegate {
     // MARK: - Delete the selection
 
     @objc func deleteSelected(_ sender: Any?) {
-        guard canUseSelection else { return }
-        let entryID = rows[table.selectedRow].id
+        guard let entry = entryForAction(sender) else { return }
+        let entryID = entry.id
         storageQueue.async { [self] in
             do {
                 _ = try storage.json("delete", id: entryID, as: [String: String].self)

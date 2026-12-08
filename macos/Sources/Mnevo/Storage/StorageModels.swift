@@ -8,11 +8,19 @@ struct HistoryEntry: Decodable {
     let rawBytes: Int64
     let storedBytes: Int64
     var hasThumbnail: Bool = false
+    var pinned: Bool = false
+    var customTitle: String?
+}
+
+struct HistoryCursor: Codable, Equatable {
+    let pinned: Bool
+    let id: Int64
 }
 
 struct HistoryPage: Decodable {
     let entries: [HistoryEntry]
     let hasMore: Bool
+    var nextCursor: HistoryCursor?
 }
 
 struct Representation: Decodable {

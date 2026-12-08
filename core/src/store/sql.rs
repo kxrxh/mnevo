@@ -87,6 +87,11 @@ macro_rules! script {
 query!(LIST, "history/list");
 query!(SEARCH, "history/search");
 query!(REPRESENTATIONS, "history/representations");
+query!(HISTORY_CURSOR, "history/cursor");
+query!(SET_PINNED, "history/set_pinned");
+query!(RENAME, "history/rename");
+query!(DELETE_NAME, "history/delete_name");
+query!(INDEX_NAME, "history/index_name");
 
 // Original payloads
 
@@ -100,6 +105,7 @@ query!(INSERT_REP, "capture/insert_rep");
 query!(INDEX_REP, "capture/index_rep");
 query!(UPDATE_CLIP_SIZE, "capture/update_clip_size");
 query!(DELETE_DUPLICATE, "capture/delete_duplicate");
+query!(COPY_SNIPPET, "capture/copy_snippet");
 query!(SET_DIGEST, "capture/set_digest");
 
 // Display assets
@@ -122,6 +128,7 @@ query!(PRUNE, "maintenance/prune");
 // Schema inspection
 
 query!(PREVIEW_COLUMNS, "schema/preview_columns");
+query!(CLIP_COLUMNS, "schema/clip_columns");
 query!(SEARCH_SCHEMA, "schema/search_schema");
 query!(REINDEX_SOURCE, "schema/reindex_source");
 
@@ -129,6 +136,9 @@ query!(REINDEX_SOURCE, "schema/reindex_source");
 
 script!(SCHEMA, "schema.sql");
 script!(PREVIEW_CODEC, "migrations/preview_codec.sql");
+script!(PIN_COLUMN, "migrations/pin_column.sql");
+script!(CUSTOM_TITLE_COLUMN, "migrations/custom_title_column.sql");
+script!(PIN_ORDER, "scripts/schema/pin_order.sql");
 script!(COMPACT_SEARCH, "migrations/compact_search.sql");
 script!(BEGIN_CAPTURE, "scripts/capture/begin.sql");
 script!(ABORT_CAPTURE, "scripts/capture/abort.sql");

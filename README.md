@@ -6,6 +6,7 @@ A small clipboard history app for macOS. Find something you copied a minute ago�
 
 - Keeps text, formatting, images and file references.
 - Searches your history as you type.
+- Keeps pinned clips and named snippets at the top.
 - Stores history on disk with fast compression and loads previews when needed.
 - Lets you change shortcuts, colors, transparency and glass effects.
 
@@ -14,6 +15,8 @@ A small clipboard history app for macOS. Find something you copied a minute ago�
 Press **⌘⇧V** to open history at your pointer. Type to find an item, then press **Return** to copy it. Paste with **⌘V** in the app you’re using.
 
 Hold still over an item for a preview, or press **Space** while browsing. Open settings with **⌘,**. The menu-bar icon also has a right-click menu.
+
+Right-click an item to pin it or give it a name. Naming also pins it. Pinned items survive history cleanup; you can still delete them individually.
 
 <img src="docs/images/settings.png" width="520" alt="Appearance settings with a live preview">
 

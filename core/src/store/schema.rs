@@ -13,6 +13,7 @@ impl Store {
         db.busy_timeout(std::time::Duration::from_secs(2))?;
         db.set_prepared_statement_cache_capacity(16);
         sql::SCHEMA.run(&db)?;
+        Self::upgrade_snippets(&mut db)?;
 
         let preview_columns =
             sql::PREVIEW_COLUMNS.all(&db, [], |row| row.get::<_, String>("name"))?;
@@ -26,6 +27,21 @@ impl Store {
         }
 
         Ok(Self { db, pending: None })
+    }
+
+    fn upgrade_snippets(db: &mut Connection) -> Result<()> {
+        let transaction = db.transaction()?;
+        let columns =
+            sql::CLIP_COLUMNS.all(&transaction, [], |row| row.get::<_, String>("name"))?;
+        if !columns.iter().any(|name| name == "pinned") {
+            sql::PIN_COLUMN.run(&transaction)?;
+        }
+        if !columns.iter().any(|name| name == "custom_title") {
+            sql::CUSTOM_TITLE_COLUMN.run(&transaction)?;
+        }
+        sql::PIN_ORDER.run(&transaction)?;
+        transaction.commit()?;
+        Ok(())
     }
 
     fn compact_search_index(db: &mut Connection) -> Result<()> {

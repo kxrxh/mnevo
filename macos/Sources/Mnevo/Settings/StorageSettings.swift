@@ -123,13 +123,15 @@ extension SettingsWindowController {
                 group([
                     heading("History limit"),
                     historyLimitControls,
-                    label("0 = unlimited. Oldest items are removed first.", secondary: true),
+                    label(
+                        "0 = unlimited. Oldest unpinned items are removed first. Pins are kept and do not count toward the limit.",
+                        secondary: true),
                 ]),
                 separator(),
                 group([
                     heading("Cleanup"),
                     storageActionRow(compactButton, note: "Keeps all saved items."),
-                    storageActionRow(clearButton, note: "Deletes all saved items."),
+                    storageActionRow(clearButton, note: "Deletes unpinned items. Pins are kept."),
                 ]),
                 storageStatus,
             ], key: "storage", spacing: 12)

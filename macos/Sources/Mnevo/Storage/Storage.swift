@@ -62,6 +62,26 @@ final class Storage {
             diskBytes: diskBytes)
     }
 
+    // MARK: - Paged history and saved snippets
+
+    func page(query: String, before: HistoryCursor? = nil) throws -> HistoryPage {
+        struct Request: Encodable {
+            let query: String
+            let before: HistoryCursor?
+        }
+        let bytes = try JSONEncoder().encode(Request(query: query, before: before))
+        return try json("page", query: String(decoding: bytes, as: UTF8.self), as: HistoryPage.self)
+    }
+
+    func setPinned(_ id: Int64, pinned: Bool) throws {
+        let _: [String: String] = try json(
+            pinned ? "pin" : "unpin", id: id, as: [String: String].self)
+    }
+
+    func rename(_ id: Int64, name: String) throws {
+        let _: [String: String] = try json("rename", id: id, query: name, as: [String: String].self)
+    }
+
     // MARK: - Capture transaction
 
     func save(_ capture: ClipboardCapture) throws {

@@ -1,7 +1,8 @@
 //! C bridge used by Swift: one handle stays on one storage queue.
 //! Returned strings and byte buffers belong to Rust until their matching `ck_*_free` call.
 
-use crate::{html_plain, Error, Result, Store, MAX_REPRESENTATION};
+use crate::{html_plain, Error, HistoryCursor, Result, Store, MAX_REPRESENTATION};
+use serde::Deserialize;
 use std::cell::RefCell;
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::path::Path;
@@ -142,7 +143,14 @@ unsafe extern "C" fn ck_json(
     }
 }
 
-// Only list operations borrow the query pointer; other operations may ignore it.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PageRequest {
+    query: String,
+    before: Option<HistoryCursor>,
+}
+
+// Only search, page, and rename operations borrow the query pointer.
 unsafe fn dispatch_json_operation(
     store: &mut Store,
     operation: &str,
@@ -152,6 +160,24 @@ unsafe fn dispatch_json_operation(
     let value = match operation {
         "list" => serde_json::to_value(store.list(borrow_text(query)?, id)?)?,
         "list-page" => serde_json::to_value(store.list_page(borrow_text(query)?, id)?)?,
+        "page" => {
+            let request = borrow_text(query)?;
+            if request.len() > 8192 {
+                return Err(Error::LimitExceeded(
+                    "history page request exceeds size limit",
+                ));
+            }
+            let request: PageRequest = serde_json::from_str(request)?;
+            serde_json::to_value(store.page_after(&request.query, request.before)?)?
+        }
+        "pin" | "unpin" => {
+            store.set_pinned(id, operation == "pin")?;
+            serde_json::json!({})
+        }
+        "rename" => {
+            store.rename(id, borrow_text(query)?)?;
+            serde_json::json!({})
+        }
         "preview-info" => store.preview_info(id)?,
         "representations" => serde_json::to_value(store.representations(id)?)?,
         "delete" => {

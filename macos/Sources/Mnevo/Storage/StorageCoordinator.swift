@@ -7,7 +7,7 @@ extension AppDelegate {
         guard !storageOperationPending else { return }
         let alert = NSAlert()
         alert.messageText = "Clear clipboard history?"
-        alert.informativeText = "This removes all saved items from Mnevo."
+        alert.informativeText = "This removes unpinned items from Mnevo. Pinned items are kept."
         alert.addButton(withTitle: "Clear History")
         alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
@@ -17,7 +17,7 @@ extension AppDelegate {
                 _ = try storage.json("clear", as: [String: String].self)
                 DispatchQueue.main.async {
                     self.images.removeAllObjects()
-                    self.cursor = 0
+                    self.cursor = nil
                     self.reload()
                     self.finishStorageWork(message: "History cleared.")
                 }
@@ -99,9 +99,9 @@ extension AppDelegate {
         guard removalCount > 0 else { return true }
 
         let alert = NSAlert()
-        alert.messageText = "Limit history to \(limit) items?"
+        alert.messageText = "Limit history to \(limit) unpinned items?"
         alert.informativeText =
-            "This will remove older items from your history (currently \(removalCount) over the limit). Future captures will also respect this limit. Removed items cannot be restored."
+            "This will remove older unpinned items (currently \(removalCount) over the limit). Pinned items are kept and do not count toward this limit. Removed items cannot be restored."
         alert.addButton(withTitle: "Apply Limit")
         alert.addButton(withTitle: "Cancel")
         return alert.runModal() == .alertFirstButtonReturn
@@ -119,7 +119,7 @@ extension AppDelegate {
                     settingsStore?.save(settings)
                     settingsWindow?.update(settings)
                     images.removeAllObjects()
-                    cursor = 0
+                    cursor = nil
                     reload()
                     finishStorageWork(message: "History limit saved.")
                 }

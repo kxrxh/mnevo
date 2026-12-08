@@ -23,7 +23,7 @@ extension AppDelegate {
                     switch result {
                     case .success:
                         captureIssue = nil
-                        if panel.isVisible && cursor == 0 { reload() }
+                        if panel.isVisible && cursor == nil && snippetEditor == nil { reload() }
                         if settingsWindow?.window?.isVisible == true
                             && settingsWindow?.isStorageTabSelected == true
                         {

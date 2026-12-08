@@ -1,2 +1,1 @@
-SELECT COUNT(*)
-FROM clips;
+SELECT COUNT(*) FROM clips WHERE pinned = 0;

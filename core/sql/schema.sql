@@ -11,6 +11,8 @@ CREATE TABLE IF NOT EXISTS clips (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     title TEXT NOT NULL,
     kind TEXT NOT NULL,
+    pinned INTEGER NOT NULL DEFAULT 0 CHECK(pinned IN (0, 1)),
+    custom_title TEXT,
     digest BLOB UNIQUE,
     raw_bytes INTEGER NOT NULL DEFAULT 0,
     stored_bytes INTEGER NOT NULL DEFAULT 0
@@ -48,4 +50,12 @@ CREATE VIRTUAL TABLE IF NOT EXISTS search
 
 CREATE TRIGGER IF NOT EXISTS delete_search BEFORE DELETE ON reps BEGIN
     DELETE FROM search WHERE rowid=old.id;
+END;
+
+-- Names have their own small index so renaming never reloads clipboard payloads.
+CREATE VIRTUAL TABLE IF NOT EXISTS snippet_names
+    USING fts5(name, content='', contentless_delete=1, detail=none);
+
+CREATE TRIGGER IF NOT EXISTS delete_snippet_name BEFORE DELETE ON clips BEGIN
+    DELETE FROM snippet_names WHERE rowid = old.id;
 END;

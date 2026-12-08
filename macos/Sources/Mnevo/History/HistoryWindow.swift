@@ -15,6 +15,7 @@ extension AppDelegate {
             self?.copyAfterSearch = false
             self?.closePreview()
             self?.releaseThumbnails()
+            self?.snippetEditor?.cancel(nil)
         }
         panel.acceptsMouseMovedEvents = true
         panel.delegate = self
@@ -134,9 +135,14 @@ extension AppDelegate {
         table.shortcutHandler = { [weak self] event in self?.handleLocalShortcut(event) ?? false }
         table.copySelection = { [weak self] in self?.copySelected(nil) }
         table.deleteSelection = { [weak self] in self?.deleteSelected(nil) }
+        table.rowMenu = { [weak self] _ in
+            guard let self, self.canUseSelection else { return nil }
+            self.closePreview()
+            return self.selectionMenu()
+        }
         table.hover = { [weak self] row in
             guard let self, self.settings.hoverPreview, !self.storageOperationPending,
-                !self.restoring
+                !self.restoring, self.snippetEditor == nil
             else { return }
             self.hoverRow(row, delay: self.settings.hoverDelay)
         }
@@ -175,7 +181,7 @@ extension AppDelegate {
         clearHistoryButton.isBordered = false
         clearHistoryButton.font = .systemFont(ofSize: 12)
         clearHistoryButton.toolTip =
-            "Remove all saved clipboard items. You will be asked to confirm."
+            "Remove unpinned clipboard items. Pinned items are kept. You will be asked to confirm."
         newest.target = self
         newest.action = #selector(newestPage(_:))
         newest.identifier = NSUserInterfaceItemIdentifier("newestHistory")
@@ -227,7 +233,7 @@ extension AppDelegate {
         {
             previousApp = front
         }
-        cursor = 0
+        cursor = nil
 
         NSApplication.shared.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)

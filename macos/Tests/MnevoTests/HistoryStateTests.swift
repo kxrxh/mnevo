@@ -65,7 +65,7 @@ final class HistoryStateTests: AppKitTestCase {
         try check(controller.cursor == lastCursor, "Disabled Older action advanced past the end")
         controller.newestPage(nil)
         try check(
-            wait { controller.resultsReady && controller.cursor == 0 },
+            wait { controller.resultsReady && controller.cursor == nil },
             "Newest did not return to the first page")
         controller.search.stringValue = "apple"
         controller.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))

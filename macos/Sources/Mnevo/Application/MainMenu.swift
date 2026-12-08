@@ -63,7 +63,9 @@ extension AppDelegate {
     @objc func closeFrontWindow(_ sender: Any?) {
         guard NSApplication.shared.modalWindow == nil, let window = NSApplication.shared.keyWindow
         else { return }
-        if window === previewPane {
+        if window === snippetEditor?.window {
+            snippetEditor?.cancel(nil)
+        } else if window === previewPane {
             closePreview()
             panel?.makeKeyAndOrderFront(nil)
         } else if window === panel {
@@ -74,7 +76,9 @@ extension AppDelegate {
     }
 
     func focusModalWindow() -> Bool {
-        guard let modal = NSApplication.shared.modalWindow else { return false }
+        guard let modal = snippetEditor?.window ?? NSApplication.shared.modalWindow else {
+            return false
+        }
         NSApplication.shared.activate(ignoringOtherApps: true)
         modal.makeKeyAndOrderFront(nil)
         return true

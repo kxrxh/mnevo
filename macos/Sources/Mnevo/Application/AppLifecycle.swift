@@ -40,7 +40,9 @@ extension AppDelegate: NSApplicationDelegate {
 
     private func installHistoryKeyMonitor() {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, self.panel.isKeyWindow else { return event }
+            guard let self, self.panel.isKeyWindow, self.panel.attachedSheet == nil,
+                self.snippetEditor == nil
+            else { return event }
             if self.handleLocalShortcut(event) { return nil }
             guard self.resultsReady,
                 event.modifierFlags.intersection([.command, .shift, .control, .option])

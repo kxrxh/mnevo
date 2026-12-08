@@ -8,6 +8,7 @@ final class AppDelegate: NSObject {
     let settingsStore: SettingsStore?
     var settings: AppSettings
     var settingsWindow: SettingsWindowController?
+    var snippetEditor: SnippetNameSheet?
     var helpWindow: HelpWindowController?
     var openShortcutIssue: String?
     var captureIssue: String?
@@ -45,9 +46,10 @@ final class AppDelegate: NSObject {
     var restoring = false
     var resultsReady = false
     var renderedQuery: String?
-    var renderedCursor: Int64 = -1
+    var renderedCursor: HistoryCursor?
     var copyAfterSearch = false
-    var cursor: Int64 = 0
+    var cursor: HistoryCursor?
+    var nextCursor: HistoryCursor?
     var pendingHistoryPoint: NSPoint?
     var storageOperationPending = false
     var storageRefreshPending = false

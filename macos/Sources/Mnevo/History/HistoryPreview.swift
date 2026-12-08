@@ -27,7 +27,8 @@ extension AppDelegate: NSWindowDelegate {
     // MARK: - Dwell and keyboard preview requests
 
     func hoverRow(_ row: Int?, delay: TimeInterval? = nil, focus: Bool = false) {
-        guard let row, rows.indices.contains(row) else {
+        guard snippetEditor == nil, !storageOperationPending, let row, rows.indices.contains(row)
+        else {
             pendingPreview?.cancel()
             hoveredID = nil
             return
@@ -85,6 +86,9 @@ extension AppDelegate: NSWindowDelegate {
     }
 
     @objc func previewSelected(_ sender: Any?) {
-        hoverRow(table.selectedRow, delay: 0, focus: true)
+        guard let entry = entryForAction(sender),
+            let row = rows.firstIndex(where: { $0.id == entry.id })
+        else { return }
+        hoverRow(row, delay: 0, focus: true)
     }
 }

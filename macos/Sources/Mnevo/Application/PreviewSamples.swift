@@ -27,6 +27,9 @@ enum PreviewSamples {
         }
 
         try saveImageSample(to: storage)
+        if let image = try storage.page(query: "").entries.first(where: { $0.kind == "Image" }) {
+            try storage.rename(image.id, name: "Reference diagram")
+        }
     }
 
     private static func saveImageSample(to storage: Storage) throws {

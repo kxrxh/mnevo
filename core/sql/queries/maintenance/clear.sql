@@ -1,1 +1,1 @@
-DELETE FROM clips;
+DELETE FROM clips WHERE pinned = 0;
