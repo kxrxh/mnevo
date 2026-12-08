@@ -491,12 +491,12 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         }
     }
     func compactStorage() {
-        guard beginStorageWork("Compacting storage…") else { return }
+        guard beginStorageWork("Freeing unused space…") else { return }
         queue.async { [self] in
             let result = Result { try storage.compact() }
             DispatchQueue.main.async { [self] in
                 switch result {
-                case .success: finishStorageWork(message: "Storage compacted.")
+                case .success: finishStorageWork(message: "Cleanup complete.")
                 case .failure(let error): finishStorageWork(error: error)
                 }
             }

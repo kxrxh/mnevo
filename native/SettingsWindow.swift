@@ -162,7 +162,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         storageValues["storageStoredBytes"]?.stringValue = bytes(usage.storedBytes)
         let saved = max(0, usage.rawBytes - usage.storedBytes)
         storageValues["storageSavings"]?.stringValue = usage.rawBytes > 0
-            ? "\(Int((Double(saved) / Double(usage.rawBytes) * 100).rounded()))% (\(bytes(saved)))" : "—"
+            ? "\(Int((Double(saved) / Double(usage.rawBytes) * 100).rounded()))% · \(bytes(saved))" : "—"
     }
     func setStorageBusy(_ busy: Bool, message: String = "", error: String? = nil) {
         if storageBusy && !busy {
@@ -219,7 +219,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         view.boxType = .separator
         return view
     }
-    private func page(_ content: [NSView]) -> NSViewController {
+    private func page(_ content: [NSView], spacing: CGFloat = 15) -> NSViewController {
         let controller = NSViewController()
         let root = NSView(frame: NSRect(x: 0, y: 0, width: 620, height: 600))
         controller.view = root
@@ -233,7 +233,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         let stack = NSStackView(views: content)
         stack.orientation = .vertical
         stack.alignment = .leading
-        stack.spacing = 15
+        stack.spacing = spacing
         stack.translatesAutoresizingMaskIntoConstraints = false
         document.addSubview(stack)
         let reset = NSButton(title: "Reset Defaults", target: self, action: #selector(resetDefaults))
@@ -404,45 +404,85 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             storageControls.append(button)
             return button
         }
+        func group(_ views: [NSView], spacing: CGFloat = 8) -> NSStackView {
+            let stack = NSStackView(views: views)
+            stack.orientation = .vertical
+            stack.alignment = .leading
+            stack.spacing = spacing
+            for view in views { view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
+            return stack
+        }
+        func metric(_ title: String, key: String) -> NSView {
+            let field = value(key)
+            field.font = .monospacedDigitSystemFont(ofSize: 24, weight: .medium)
+            field.maximumNumberOfLines = 1
+            return group([label(title, secondary: true), field], spacing: 4)
+        }
+        func detail(_ title: String, key: String) -> NSView {
+            let field = value(key)
+            field.alignment = .right
+            field.setContentHuggingPriority(.required, for: .horizontal)
+            field.setContentCompressionResistancePriority(.required, for: .horizontal)
+            let line = NSStackView(views: [label(title), field])
+            line.distribution = .fill
+            line.alignment = .firstBaseline
+            line.spacing = 16
+            return line
+        }
+        func action(_ button: NSButton, note: String) -> NSView {
+            button.widthAnchor.constraint(equalToConstant: 132).isActive = true
+            let line = NSStackView(views: [button, label(note, secondary: true)])
+            line.alignment = .centerY
+            line.spacing = 12
+            return line
+        }
+        let disk = metric("Disk space", key: "storageDiskBytes")
+        disk.toolTip = "Total space used by history, previews and search data."
+        let metrics = NSStackView(views: [disk, metric("Saved items", key: "storageCount")])
+        metrics.distribution = .fillEqually
+        metrics.spacing = 24
         historyLimitField.identifier = NSUserInterfaceItemIdentifier("historyLimit")
         historyLimitField.setAccessibilityLabel("Maximum history items")
         historyLimitField.placeholderString = "0 for Unlimited"
         historyLimitField.font = .systemFont(ofSize: 13)
+        historyLimitField.widthAnchor.constraint(equalToConstant: 96).isActive = true
         storageControls.append(historyLimitField)
         let apply = button("Apply", key: "applyHistoryLimit", action: #selector(applyHistoryLimit))
-        let limit = NSStackView(views: [historyLimitField, apply])
+        let limit = NSStackView(views: [label("Maximum items"), NSView(), historyLimitField, apply])
+        limit.alignment = .centerY
         limit.spacing = 12
-        historyLimitField.setContentHuggingPriority(.defaultLow, for: .horizontal)
         let refresh = button("Refresh", key: "refreshStorage", action: #selector(refreshStorage))
         let reveal = button("Show in Finder", key: "revealStorage", action: #selector(revealStorage))
         let usageActions = NSStackView(views: [refresh, reveal, NSView()])
         usageActions.spacing = 8
-        let compact = button("Compact Storage", key: "compactStorage", action: #selector(compactStorage))
+        let compact = button("Free Up Space", key: "compactStorage", action: #selector(compactStorage))
         let clear = button("Clear History…", key: "clearStorage", action: #selector(clearStorage))
-        let maintenance = NSStackView(views: [compact, clear, NSView()])
-        maintenance.spacing = 8
         storageStatus.font = .systemFont(ofSize: 12)
         storageStatus.identifier = NSUserInterfaceItemIdentifier("storageStatus")
         storageStatus.isHidden = true
         return page([
-            heading("Usage"),
-            row("Items:", value("storageCount")),
-            row("Disk usage:", value("storageDiskBytes")),
-            row("Original content:", value("storageRawBytes")),
-            row("Stored content:", value("storageStoredBytes")),
-            row("Space saved:", value("storageSavings")),
-            row("", usageActions),
-            label("Disk usage also includes previews and search data. Compression is automatic.", secondary: true),
+            group([metrics, usageActions]),
             separator(),
-            heading("History"),
-            row("Maximum items:", limit),
-            label("Use 0 for Unlimited. When a limit is set, the oldest items are removed first.", secondary: true),
+            group([
+                heading("Compression"),
+                detail("Before compression", key: "storageRawBytes"),
+                detail("After compression", key: "storageStoredBytes"),
+                detail("Saved", key: "storageSavings")
+            ], spacing: 6),
             separator(),
-            heading("Maintenance"),
-            row("", maintenance),
-            label("Compacting returns unused storage space to your Mac.", secondary: true),
+            group([
+                heading("History limit"),
+                limit,
+                label("0 = unlimited. Oldest items are removed first.", secondary: true)
+            ]),
+            separator(),
+            group([
+                heading("Cleanup"),
+                action(compact, note: "Keeps all saved items."),
+                action(clear, note: "Deletes all saved items.")
+            ]),
             storageStatus
-        ])
+        ], spacing: 12)
     }
     @objc private func applyHistoryLimit() {
         guard !storageBusy else { return }

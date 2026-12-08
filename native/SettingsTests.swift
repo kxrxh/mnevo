@@ -186,6 +186,20 @@ private func runStorageSettingsWindowTests() throws {
           let clear = find("clearStorage", in: page) as? NSButton else {
         throw SettingsTestFailure(message: "Storage controls are incomplete")
     }
+    controller.window?.contentView?.layoutSubtreeIfNeeded()
+    page.layoutSubtreeIfNeeded()
+    guard let scroll = page.subviews.compactMap({ $0 as? NSScrollView }).first else {
+        throw SettingsTestFailure(message: "Storage scroll view is unavailable")
+    }
+    for button in [compact, clear] {
+        let frame = button.convert(button.bounds, to: scroll.contentView)
+        try settingsCheck(scroll.contentView.bounds.insetBy(dx: -1, dy: -1).contains(frame),
+                          "Storage actions must be visible without scrolling in the default window: \(button.title), \(frame)")
+    }
+    let compression = ["storageRawBytes", "storageStoredBytes", "storageSavings"].compactMap { find($0, in: page) }
+    let edges = compression.map { $0.convert($0.bounds, to: page).maxX }
+    try settingsCheck(edges.count == 3 && (edges.max()! - edges.min()!) <= 1,
+                      "Compression values must share one trailing edge for comparison: \(edges)")
     var requested: [Int] = []
     controller.onApplyHistoryLimit = { requested.append($0) }
     for invalid in ["not a number", "-1", "1000001"] {
