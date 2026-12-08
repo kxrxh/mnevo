@@ -158,6 +158,8 @@ Search is an `NSSearchField` with the placeholder “Search…” and the access
 
 The borderless More control uses the `ellipsis.circle` SF Symbol with the accessible name and tooltip “More options.” Its native menu contains Settings, newest and older page actions, delete, preview, pause/resume recording, storage information, About, and Quit. These actions are not a second navigation column.
 
+About uses the native macOS About panel with the bundled Mnevo icon explicitly loaded, centered above the app name and help text. It dismisses history and its preview before opening and centers the window on screen.
+
 ### History rows
 
 The single list selects its first result after loading. Pointer movement over a valid row selects that row. Text rows show a single title or the entry kind when the title is empty. Image rows substitute the thumbnail for the title, with a native photo symbol while the thumbnail is loading. Row accessibility labels include kind and title; the tooltip carries the full title.
