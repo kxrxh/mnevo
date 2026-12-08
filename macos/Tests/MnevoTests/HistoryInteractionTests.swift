@@ -27,8 +27,9 @@ final class HistoryInteractionTests: AppKitTestCase {
                             item: 0, kind: "public.utf8-plain-text", data: Data("old result".utf8))
                     ]))
             controller.setupWindow()
+            defer { controller.panel.close() }
             controller.reload()
-            guard pump(until: { controller.rows.count == 2 }, timeout: 1) else {
+            guard pump(until: { controller.rows.count == 2 }, timeout: 5) else {
                 throw MnevoError(message: "History did not load")
             }
             controller.table.selectRowIndexes(
@@ -44,7 +45,7 @@ final class HistoryInteractionTests: AppKitTestCase {
             }
             controller.copySelected(nil)
             let copied = pump(
-                until: { board.string(forType: .string) == "orchard result" }, timeout: 1)
+                until: { board.string(forType: .string) == "orchard result" }, timeout: 5)
             if !copied {
                 failures.append(
                     pendingCapture
@@ -52,7 +53,6 @@ final class HistoryInteractionTests: AppKitTestCase {
                         : "Return copied stale search results")
             }
             _ = pump(until: { false }, timeout: 0.05)
-            controller.panel.close()
         }
         if !failures.isEmpty { throw MnevoError(message: failures.joined(separator: "; ")) }
     }

@@ -190,9 +190,10 @@ final class PreviewPane: NSPanel {
         // Existing history stores the display name before dimensions, without a bundle identifier.
         let name = detail.components(separatedBy: " · ").first ?? ""
         guard !name.isEmpty, !name.contains("/") else { return nil }
-        let workspace = NSWorkspace.shared
-        if let app = workspace.runningApplications.first(where: { $0.localizedName == name }),
-            let icon = app.icon
+        if let app = NSWorkspace.shared.runningApplications.first(where: {
+            $0.localizedName == name
+        }),
+            let url = app.bundleURL, let icon = bundleIcon(at: url)
         {
             return icon
         }
@@ -207,10 +208,23 @@ final class PreviewPane: NSPanel {
                 folder, folder.appendingPathComponent("Utilities", isDirectory: true),
             ] {
                 let app = directory.appendingPathComponent(name).appendingPathExtension("app")
-                if FileManager.default.fileExists(atPath: app.path) {
-                    return workspace.icon(forFile: app.path)
-                }
+                if let icon = bundleIcon(at: app) { return icon }
             }
+        }
+        return nil
+    }
+
+    private func bundleIcon(at url: URL) -> NSImage? {
+        // Read bundle resources directly: IconServices can block the preview for minutes.
+        guard let bundle = Bundle(url: url) else { return nil }
+        if let name = bundle.object(forInfoDictionaryKey: "CFBundleIconFile") as? String,
+            let resource = bundle.urlForImageResource(NSImage.Name(name)),
+            let image = NSImage(contentsOf: resource)
+        {
+            return image
+        }
+        if let name = bundle.object(forInfoDictionaryKey: "CFBundleIconName") as? String {
+            return bundle.image(forResource: NSImage.Name(name))
         }
         return nil
     }
