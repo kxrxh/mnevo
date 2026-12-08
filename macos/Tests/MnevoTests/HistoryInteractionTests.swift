@@ -78,11 +78,14 @@ final class HistoryInteractionTests: AppKitTestCase {
             with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
             windowNumber: controller.panel.windowNumber, context: nil, characters: "a",
             charactersIgnoringModifiers: "a", isARepeat: false, keyCode: 0)!
+        let menuItems: [NSMenuItem] = NSApplication.shared.mainMenu?.items ?? []
+        let commands: [NSMenuItem] = menuItems.flatMap { menuItem in
+            menuItem.submenu?.items ?? []
+        }
         guard
-            let item = NSApplication.shared.mainMenu?.items.flatMap({ $0.submenu?.items ?? [] })
-                .first(where: {
-                    $0.keyEquivalent == "a" && $0.keyEquivalentModifierMask == .command
-                }), item.target == nil
+            let item = commands.first(where: {
+                $0.keyEquivalent == "a" && $0.keyEquivalentModifierMask == .command
+            }), item.target == nil
         else {
             throw MnevoError(
                 message: "Command-A is missing its standard responder-chain menu command")
