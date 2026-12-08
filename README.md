@@ -1,6 +1,4 @@
-<img src="macos/Resources/Mnevo.png" width="80" alt="Mnevo icon">
-
-# Mnevo
+<img src="docs/images/banner.webp" width="1280" alt="Mnevo — clipboard history for macOS">
 
 A small clipboard history app for macOS. Find something you copied a minute ago—or last week.
 
