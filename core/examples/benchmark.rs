@@ -1,4 +1,4 @@
-use clipkeep_core::{Result, Store};
+use mnevo_core::{Result, Store};
 use std::{path::Path, time::Instant};
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().collect();

@@ -1,0 +1,81 @@
+import AppKit
+import Carbon
+
+extension AppDelegate {
+    func releaseHotkeys() {
+        if let hotkey { UnregisterEventHotKey(hotkey) }
+        hotkey = nil
+        registeredShortcut = nil
+        if let eventHandler { RemoveEventHandler(eventHandler) }
+        eventHandler = nil
+    }
+
+    func setupHotkey() {
+        openShortcutIssue = replaceOpenShortcut(settings.openShortcut)
+        updateHistoryStatus()
+    }
+
+    func replaceOpenShortcut(_ shortcut: KeyboardShortcut?) -> String? {
+        if shortcut == registeredShortcut && (shortcut == nil || hotkey != nil) { return nil }
+        guard let shortcut else {
+            if let hotkey { UnregisterEventHotKey(hotkey) }
+            hotkey = nil
+            registeredShortcut = nil
+            return nil
+        }
+        if eventHandler == nil {
+            var type = EventTypeSpec(
+                eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+            let callback: EventHandlerUPP = { _, _, context in
+                guard let context else { return OSStatus(eventNotHandledErr) }
+                Unmanaged<AppDelegate>.fromOpaque(context).takeUnretainedValue().showHistory(
+                    at: NSEvent.mouseLocation)
+                return noErr
+            }
+            let installed = InstallEventHandler(
+                GetApplicationEventTarget(), callback, 1, &type,
+                Unmanaged.passUnretained(self).toOpaque(), &eventHandler)
+            guard installed == noErr else {
+                return "Global shortcuts are unavailable. Use the menu-bar icon."
+            }
+        }
+        var replacement: EventHotKeyRef?
+        let identifier = EventHotKeyID(signature: OSType(0x4D4E_4556), id: 1)
+        let result = RegisterEventHotKey(
+            UInt32(shortcut.keyCode), shortcut.carbonModifiers, identifier,
+            GetApplicationEventTarget(), 0, &replacement)
+        guard result == noErr else {
+            return
+                "\(shortcut.displayName) is already in use or unavailable. Choose another Open shortcut."
+        }
+        if let hotkey { UnregisterEventHotKey(hotkey) }
+        hotkey = replacement
+        registeredShortcut = shortcut
+        return nil
+    }
+
+    func handleLocalShortcut(_ event: NSEvent) -> Bool {
+        let editingSearch = (panel?.firstResponder as? NSTextView)?.isFieldEditor == true
+        let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        let functionKeys: Set<UInt16> = [
+            122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79, 80,
+            90,
+        ]
+        let nativeEdit =
+            flags.contains(.command)
+            && [UInt16(0), 6, 7, 8, 9, 16, 51, 117].contains(event.keyCode)
+        let textInput =
+            !flags.contains(.command) && !functionKeys.contains(event.keyCode)
+            && (flags.contains(.option) || (!flags.contains(.control) || event.keyCode != 49))
+        let protectsSearch = editingSearch && (nativeEdit || textInput)
+        if settings.previewShortcut?.matches(event) == true && !protectsSearch {
+            previewSelected(nil)
+            return true
+        }
+        if settings.deleteShortcut?.matches(event) == true && !protectsSearch {
+            if resultsReady { deleteSelected(nil) }
+            return true
+        }
+        return false
+    }
+}

@@ -1,0 +1,5 @@
+module MnevoCore {
+    header "Core.h"
+    link "mnevo_core"
+    export *
+}

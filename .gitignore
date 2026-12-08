@@ -1,9 +1,9 @@
 .build/
+.swiftpm/
 Mnevo.app/
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
 
-Clipkeep.app/
 core/target/
 .DS_Store

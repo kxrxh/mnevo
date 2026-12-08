@@ -2,7 +2,7 @@
 // Usage: memory_benchmark save|read DATABASE random|repeat KIND [BYTES]
 use std::{fs::OpenOptions, path::Path, time::Instant};
 
-use clipkeep_core::{Result, Store, MAX_REPRESENTATION};
+use mnevo_core::{Result, Store, MAX_REPRESENTATION};
 use rusqlite::{Connection, OpenFlags};
 
 const TITLE: &str = "Mnevo large-payload memory benchmark";

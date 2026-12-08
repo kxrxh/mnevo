@@ -1,10 +1,10 @@
 #!/bin/bash
 set -euo pipefail
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-BUILD="${CLIPKEEP_BUILD_DIR:-$ROOT/.build}"
-export CARGO_TARGET_DIR="$BUILD/target"
-cargo test --locked --manifest-path "$ROOT/core/Cargo.toml"
-cargo clippy --locked --manifest-path "$ROOT/core/Cargo.toml" --all-targets --all-features -- -D warnings
-cargo fmt --manifest-path "$ROOT/core/Cargo.toml" -- --check
-"$ROOT/scripts/build.sh"
-"$ROOT/Mnevo.app/Contents/MacOS/Mnevo" --self-test
+source "$(dirname "$0")/env.sh"
+
+cargo test --locked --manifest-path "$MNEVO_ROOT/core/Cargo.toml"
+cargo clippy --locked --manifest-path "$MNEVO_ROOT/core/Cargo.toml" --all-targets --all-features -- -D warnings
+cargo fmt --manifest-path "$MNEVO_ROOT/core/Cargo.toml" -- --check
+xcrun swift format lint --strict --recursive "$MNEVO_ROOT/macos/Package.swift" "$MNEVO_ROOT/macos/Sources" "$MNEVO_ROOT/macos/Tests"
+cargo build --locked --release --manifest-path "$MNEVO_ROOT/core/Cargo.toml" --lib
+mnevo_swift test

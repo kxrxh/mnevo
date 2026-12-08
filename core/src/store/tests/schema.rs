@@ -1,0 +1,44 @@
+use super::{insert, Store};
+use rusqlite::Connection;
+
+#[test]
+fn upgrades_legacy_search_index_without_losing_originals() {
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let path = std::env::temp_dir().join(format!(
+        "clipkeep-upgrade-{}-{nonce}.sqlite",
+        std::process::id()
+    ));
+    let text = "orchard ".repeat(10000);
+    let id = {
+        let mut s = Store::open(&path).unwrap();
+        insert(&mut s, "Notes", text.as_bytes())
+    };
+    {
+        let db = Connection::open(&path).unwrap();
+        db.execute_batch("DROP TRIGGER delete_search; DROP TABLE search; CREATE VIRTUAL TABLE search USING fts5(title,body,content='',contentless_delete=1);
+            CREATE TRIGGER delete_search BEFORE DELETE ON reps BEGIN DELETE FROM search WHERE rowid=old.id; END;").unwrap();
+        db.execute(
+            "INSERT INTO search(rowid,title,body) SELECT id,'Notes',?1 FROM reps",
+            [&text],
+        )
+        .unwrap();
+    }
+    {
+        let s = Store::open(&path).unwrap();
+        assert_eq!(s.list("orchard", 0).unwrap().len(), 1);
+        assert_eq!(
+            s.read(id, 0, "public.utf8-plain-text").unwrap(),
+            text.as_bytes()
+        );
+        let bytes: i64 =
+            s.db.query_row("SELECT SUM(length(block)) FROM search_data", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert!(bytes < 8192, "legacy search index was not compacted");
+    }
+    std::fs::remove_file(path).unwrap();
+}

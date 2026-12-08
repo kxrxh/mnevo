@@ -1,0 +1,241 @@
+import AppKit
+
+final class SettingsWindowController: NSWindowController, NSWindowDelegate {
+    var onRecordingChanged: ((Bool) -> Void)?
+    var onLaunchAtLoginChange: ((Bool) -> String?)?
+    var onOpenLoginItemsSettings: (() -> Void)?
+    var onWindowBecameKey: (() -> Void)?
+    var onClose: (() -> Void)?
+    var onRefreshStorage: (() -> Void)?
+    var onApplyHistoryLimit: ((Int) -> Void)?
+    var onCompactStorage: (() -> Void)?
+    var onClearStorage: (() -> Void)?
+    var onRevealStorage: (() -> Void)?
+    var onConfirmReset: (() -> Bool)?
+    var settings: AppSettings
+    private let onChange: (AppSettings) -> String?
+    var recorders: [String: ShortcutRecorder] = [:]
+    var shortcutClearButtons: [String: NSButton] = [:]
+    var checkboxes: [String: NSButton] = [:]
+    var sliders: [String: NSSlider] = [:]
+    var sliderLabels: [String: NSTextField] = [:]
+    var colorWells: [String: NSColorWell] = [:]
+    var errorLabels: [String: NSTextField] = [:]
+    var pageErrors: [String: String] = [:]
+    let openShortcutIssue = NSTextField(wrappingLabelWithString: "")
+    var openShortcutIssueRow: NSView?
+    let appearancePreview = SettingsAppearancePreview()
+    let surfaceNote = NSTextField(wrappingLabelWithString: "")
+    let themePopup = NSPopUpButton()
+    let surfacePopup = NSPopUpButton()
+    var launchAtLoginEnabled = false
+    var launchAtLoginCanChange = false
+    var launchAtLoginNeedsApproval = false
+    var loginStatus: NSTextField?
+    var loginItemsButton: NSButton?
+    var resetButtons: [NSButton] = []
+    var storageControls: [NSControl] = []
+    var storageValues: [String: NSTextField] = [:]
+    let historyLimitField = NSTextField()
+    let storageStatus = NSTextField(wrappingLabelWithString: "")
+    var storageBusy = false
+    var displayedHistoryLimit: Int?
+    private var displayObserver: NSObjectProtocol?
+
+    init(settings: AppSettings, onChange: @escaping (AppSettings) -> String?) {
+        self.settings = settings.normalized()
+        self.onChange = onChange
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 620, height: 600),
+            styleMask: [.titled, .closable, .miniaturizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = "Mnevo Settings"
+        window.isReleasedWhenClosed = false
+        super.init(window: window)
+        window.delegate = self
+        let tabs = SettingsTabViewController()
+        tabs.tabStyle = .toolbar
+        tabs.transitionOptions = []
+        let general = NSTabViewItem(viewController: generalPage())
+        general.label = "General"
+        general.identifier = "general"
+        general.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: "General")
+        let storage = NSTabViewItem(viewController: storagePage())
+        storage.label = "Storage"
+        storage.identifier = "storage"
+        storage.image = NSImage(
+            systemSymbolName: "internaldrive", accessibilityDescription: "Storage")
+        let appearance = NSTabViewItem(viewController: appearancePage())
+        appearance.label = "Appearance"
+        appearance.identifier = "appearance"
+        appearance.image = NSImage(
+            systemSymbolName: "paintpalette", accessibilityDescription: "Appearance")
+        tabs.addTabViewItem(general)
+        tabs.addTabViewItem(storage)
+        tabs.addTabViewItem(appearance)
+        tabs.onSelection = { [weak self] item in
+            if item?.identifier as? String == "storage" {
+                self?.onRefreshStorage?()
+            }
+            self?.refreshPageErrors()
+            if item?.identifier as? String == "appearance" {
+                self?.refreshAppearancePreview()
+            }
+        }
+        window.contentViewController = tabs
+        displayObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.refresh()
+        }
+        window.center()
+        refresh()
+    }
+    required init?(coder: NSCoder) { nil }
+
+    deinit {
+        if let displayObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(displayObserver)
+        }
+    }
+
+    func update(_ settings: AppSettings) {
+        self.settings = settings.normalized()
+        refresh()
+    }
+
+    func updateOpenShortcutIssue(_ error: String?) {
+        openShortcutIssue.stringValue = error ?? ""
+        openShortcutIssue.toolTip = error
+        refreshPageErrors()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        for recorder in recorders.values { recorder.stopRecording() }
+        for well in colorWells.values { well.deactivate() }
+        onClose?()
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        for recorder in recorders.values { recorder.stopRecording() }
+    }
+
+    func windowDidBecomeKey(_ notification: Notification) {
+        onWindowBecameKey?()
+    }
+
+    var selectedPageKey: String {
+        guard let tabs = window?.contentViewController as? NSTabViewController,
+            tabs.tabViewItems.indices.contains(tabs.selectedTabViewItemIndex)
+        else {
+            return "general"
+        }
+        return tabs.tabViewItems[tabs.selectedTabViewItemIndex].identifier as? String ?? "general"
+    }
+
+    func showPageError(_ message: String?, on page: String? = nil) {
+        pageErrors[page ?? selectedPageKey] = message
+        refreshPageErrors()
+    }
+
+    func refreshPageErrors() {
+        for (key, field) in errorLabels {
+            field.stringValue = pageErrors[key] ?? ""
+            field.toolTip = pageErrors[key]
+            field.isHidden = key != selectedPageKey || field.stringValue.isEmpty
+        }
+        let hideShortcutIssue =
+            openShortcutIssue.stringValue.isEmpty || pageErrors["general"] != nil
+        openShortcutIssue.isHidden = hideShortcutIssue
+        openShortcutIssueRow?.isHidden = hideShortcutIssue
+    }
+
+    @discardableResult
+    func apply(_ candidate: AppSettings) -> Bool {
+        let normalized = candidate.normalized()
+        if let error = normalized.validationError() ?? onChange(normalized) {
+            showPageError(error)
+            refresh()
+            return false
+        }
+        settings = normalized
+        showPageError(nil)
+        refresh()
+        return true
+    }
+
+    @objc func toggle(_ sender: NSButton) {
+        if sender.identifier?.rawValue == "launchAtLogin" {
+            // Use the supplied system state instead of the checkbox's mixed-state cycle.
+            let enabled = !(launchAtLoginEnabled || launchAtLoginNeedsApproval)
+            if let error = onLaunchAtLoginChange?(enabled) {
+                showPageError(error, on: "general")
+            } else {
+                showPageError(nil, on: "general")
+            }
+            refresh()
+            return
+        }
+        var candidate = settings
+        switch sender.identifier?.rawValue {
+        case "hoverPreview": candidate.hoverPreview = sender.state == .on
+        case "useCustomBackground": candidate.useCustomBackground = sender.state == .on
+        case "showThumbnails": candidate.showThumbnails = sender.state == .on
+        case "showMenuBarIcon": candidate.showMenuBarIcon = sender.state == .on
+        case "openHistoryOnLaunch": candidate.openHistoryOnLaunch = sender.state == .on
+        default: return
+        }
+        apply(candidate)
+    }
+
+    @objc func slide(_ sender: NSSlider) {
+        var candidate = settings
+        switch sender.identifier?.rawValue {
+        case "hoverDelay": candidate.hoverDelay = sender.doubleValue
+        case "opacity": candidate.opacity = sender.doubleValue
+        case "cornerRadius": candidate.cornerRadius = sender.doubleValue
+        case "popupWidth": candidate.popupWidth = sender.doubleValue
+        case "fontSize": candidate.fontSize = sender.doubleValue
+        default: return
+        }
+        apply(candidate)
+    }
+
+    @objc func resetDefaults() {
+        guard !storageBusy else { return }
+        for recorder in recorders.values { recorder.stopRecording() }
+        guard onConfirmReset?() ?? confirmReset() else { return }
+        displayedHistoryLimit = nil
+        if apply(AppSettings()) {
+            pageErrors.removeAll()
+            refreshPageErrors()
+        }
+    }
+
+    func confirmReset() -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "Reset all settings?"
+        alert.informativeText = """
+            Shortcuts, appearance, startup preferences and the history limit will return to defaults.
+
+            Saved history and Launch at login are unchanged.
+            """
+        alert.addButton(withTitle: "Reset Settings")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    func refresh() {
+        refreshStorageLimit()
+        refreshGeneralControls()
+        refreshAppearanceControls()
+        refreshPageErrors()
+        if selectedPageKey == "appearance" {
+            refreshAppearancePreview()
+        }
+    }
+}

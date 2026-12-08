@@ -16,10 +16,9 @@ case "${1:-}" in
     *) usage >&2; exit 64 ;;
 esac
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-BUILD="${CLIPKEEP_BUILD_DIR:-$ROOT/.build}"
-OUT="${MNEVO_PACKAGE_DIR:-$BUILD/packages}"
-APP="$ROOT/Mnevo.app"
+source "$(dirname "$0")/env.sh"
+OUT="${MNEVO_PACKAGE_DIR:-$MNEVO_BUILD_DIR/packages}"
+APP="$MNEVO_BUILD_DIR/Mnevo.app"
 IDENTITY="${MNEVO_SIGNING_IDENTITY:--}"
 PROFILE="${MNEVO_NOTARY_PROFILE:-}"
 if [[ "$NOTARIZE" == 1 && ( "$IDENTITY" == "-" || -z "$PROFILE" ) ]]; then
@@ -27,7 +26,7 @@ if [[ "$NOTARIZE" == 1 && ( "$IDENTITY" == "-" || -z "$PROFILE" ) ]]; then
     exit 64
 fi
 
-MNEVO_SIGNING_IDENTITY="$IDENTITY" "$ROOT/scripts/build.sh"
+MNEVO_SIGNING_IDENTITY="$IDENTITY" "$MNEVO_ROOT/scripts/build.sh"
 /usr/bin/plutil -lint "$APP/Contents/Info.plist"
 codesign --verify --strict "$APP"
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"

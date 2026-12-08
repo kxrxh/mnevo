@@ -1,0 +1,126 @@
+import AppKit
+
+extension AppDelegate {
+    @objc func clearHistory(_ sender: Any?) {
+        guard !storageOperationPending else { return }
+        let alert = NSAlert()
+        alert.messageText = "Clear clipboard history?"
+        alert.informativeText = "This removes all saved items from Mnevo."
+        alert.addButton(withTitle: "Clear History")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard beginStorageWork("Clearing history…") else { return }
+        storageQueue.async { [self] in
+            do {
+                _ = try storage.json("clear", as: [String: String].self)
+                DispatchQueue.main.async {
+                    self.images.removeAllObjects()
+                    self.cursor = 0
+                    self.reload()
+                    self.finishStorageWork(message: "History cleared.")
+                }
+            } catch { DispatchQueue.main.async { self.finishStorageWork(error: error) } }
+        }
+    }
+
+    func configureHistoryLimit(_ limit: Int) {
+        guard let storage else { return }
+        storageQueue.async { [weak self] in
+            do { try storage.setHistoryLimit(limit) } catch {
+                DispatchQueue.main.async { self?.message.stringValue = error.localizedDescription }
+            }
+        }
+    }
+
+    func refreshStorageUsage() {
+        guard let storage, !storageRefreshPending else { return }
+        storageRefreshPending = true
+        storageQueue.async { [weak self] in
+            let result = Result { try storage.usage() }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.storageRefreshPending = false
+                switch result {
+                case .success(let usage): self.settingsWindow?.updateStorageUsage(usage)
+                case .failure(let error):
+                    self.settingsWindow?.setStorageBusy(
+                        self.storageOperationPending, error: error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    func beginStorageWork(_ message: String) -> Bool {
+        guard storage != nil, !storageOperationPending else { return false }
+        storageOperationPending = true
+        closePreview()
+        updateHistoryStatus()
+        settingsWindow?.setStorageBusy(true, message: message)
+        return true
+    }
+
+    func finishStorageWork(message: String = "", error: Error? = nil) {
+        storageOperationPending = false
+        updateHistoryStatus()
+        if let error { self.message.stringValue = error.localizedDescription }
+        settingsWindow?.setStorageBusy(false, message: message, error: error?.localizedDescription)
+        refreshStorageUsage()
+    }
+
+    func applyHistoryLimit(_ limit: Int) {
+        guard (0...1_000_000).contains(limit), beginStorageWork("Checking history limit…") else {
+            return
+        }
+        storageQueue.async { [self] in
+            let plan = Result { try storage.removalsForLimit(limit) }
+            DispatchQueue.main.async { [self] in
+                switch plan {
+                case .failure(let error): finishStorageWork(error: error)
+                case .success(let count):
+                    if count > 0 {
+                        let alert = NSAlert()
+                        alert.messageText = "Limit history to \(limit) items?"
+                        alert.informativeText =
+                            "This will remove older items from your history (currently \(count) over the limit). Future captures will also respect this limit. Removed items cannot be restored."
+                        alert.addButton(withTitle: "Apply Limit")
+                        alert.addButton(withTitle: "Cancel")
+                        guard alert.runModal() == .alertFirstButtonReturn else {
+                            finishStorageWork()
+                            return
+                        }
+                    }
+                    settingsWindow?.setStorageBusy(true, message: "Applying history limit…")
+                    storageQueue.async { [self] in
+                        let result = Result { try storage.setHistoryLimit(limit) }
+                        DispatchQueue.main.async { [self] in
+                            switch result {
+                            case .failure(let error): finishStorageWork(error: error)
+                            case .success:
+                                settings.historyLimit = limit
+                                settingsStore?.save(settings)
+                                settingsWindow?.update(settings)
+                                images.removeAllObjects()
+                                cursor = 0
+                                reload()
+                                finishStorageWork(message: "History limit saved.")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    func compactStorage() {
+        guard beginStorageWork("Freeing unused space…") else { return }
+        storageQueue.async { [self] in
+            let result = Result { try storage.compact() }
+            DispatchQueue.main.async { [self] in
+                switch result {
+                case .success: finishStorageWork(message: "Cleanup complete.")
+                case .failure(let error): finishStorageWork(error: error)
+                }
+            }
+        }
+    }
+}

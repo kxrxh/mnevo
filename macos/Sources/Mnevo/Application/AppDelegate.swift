@@ -1,0 +1,74 @@
+import AppKit
+import Carbon
+
+final class AppDelegate: NSObject {
+    let clipboard: NSPasteboard
+    let settingsStore: SettingsStore?
+    var settings: AppSettings
+    var settingsWindow: SettingsWindowController?
+    var helpWindow: HelpWindowController?
+    var openShortcutIssue: String?
+    var captureIssue: String?
+    let storageQueue = DispatchQueue(label: "dev.kxrxh.mnevo.storage", qos: .userInitiated)
+    var storage: Storage!
+    var statusItem: NSStatusItem!
+    var hotkey: EventHotKeyRef?
+    var registeredShortcut: KeyboardShortcut?
+    var eventHandler: EventHandlerRef?
+    var timer: Timer?
+    var panel: NSPanel!
+    var clearButton: NSButton?
+    let search = NSSearchField()
+    let table = HistoryTable()
+    let message = NSTextField(labelWithString: "")
+    let older = NSButton(title: "Older", target: nil, action: nil)
+    let newest = NSButton(title: "Newest", target: nil, action: nil)
+    let retryButton = NSButton(title: "Try Again", target: nil, action: nil)
+    var hasMore = false
+    var historyLoadFailed = false
+    var requestedQuery: String?
+    var rows: [HistoryEntry] = []
+    var lastCount = 0
+    var recording = true
+    var capturePending = false
+    var restoring = false
+    var resultsReady = false
+    var renderedQuery: String?
+    var renderedCursor: Int64 = -1
+    var copyAfterSearch = false
+    var cursor: Int64 = 0
+    var pendingHistoryPoint: NSPoint?
+    var storageOperationPending = false
+    var storageRefreshPending = false
+    var pendingSearch: DispatchWorkItem?
+    var generation = 0
+    var previousApp: NSRunningApplication?
+    let images = NSCache<NSNumber, NSImage>()
+    var pendingImages: [Int64: Int] = [:]
+    var imageGeneration = 0
+    var keyMonitor: Any?
+    var accessibilityObserver: NSObjectProtocol?
+    let emptyLabel = NSTextField(labelWithString: "Copy something to start your history.")
+    let optionsButton = NSButton()
+    let optionsMenu = NSMenu()
+    let statusMenu = NSMenu(title: "Mnevo")
+    var previewPane: PreviewPane?
+    var pendingPreview: DispatchWorkItem?
+    var previewGeneration = 0
+    var hoveredID: Int64?
+    var shownPreviewID: Int64?
+    let preview = CommandLine.arguments.contains("--preview")
+
+    init(clipboard: NSPasteboard = .general, settingsStore: SettingsStore? = nil) {
+        self.clipboard = clipboard
+        self.settingsStore = settingsStore
+        self.settings = settingsStore?.value ?? AppSettings()
+        super.init()
+    }
+    deinit {
+        releaseHotkeys()
+        if let accessibilityObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(accessibilityObserver)
+        }
+    }
+}

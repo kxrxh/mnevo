@@ -1,0 +1,102 @@
+import AppKit
+import XCTest
+
+@testable import Mnevo
+
+final class HistoryInteractionTests: AppKitTestCase {
+    func testCopyWaitsForSearchAndCapture() throws {
+        var failures: [String] = []
+        for pendingCapture in [false, true] {
+            let board = NSPasteboard.withUniqueName()
+            defer { board.releaseGlobally() }
+            let controller = AppDelegate(clipboard: board)
+            controller.storage = try Storage(path: ":memory:")
+            try controller.storage.save(
+                ClipboardCapture(
+                    title: "orchard", kind: "Text",
+                    formats: [
+                        ClipboardFormat(
+                            item: 0, kind: "public.utf8-plain-text",
+                            data: Data("orchard result".utf8))
+                    ]))
+            try controller.storage.save(
+                ClipboardCapture(
+                    title: "old", kind: "Text",
+                    formats: [
+                        ClipboardFormat(
+                            item: 0, kind: "public.utf8-plain-text", data: Data("old result".utf8))
+                    ]))
+            controller.setupWindow()
+            controller.reload()
+            guard pump(until: { controller.rows.count == 2 }, timeout: 1) else {
+                throw MnevoError(message: "History did not load")
+            }
+            controller.table.selectRowIndexes(
+                IndexSet(integer: pendingCapture ? 1 : 0), byExtendingSelection: false)
+            if pendingCapture {
+                board.setString("captured content", forType: .string)
+                controller.lastCount = board.changeCount - 1
+                controller.poll()
+            } else {
+                controller.search.stringValue = "orchard"
+                controller.controlTextDidChange(
+                    Notification(name: NSControl.textDidChangeNotification))
+            }
+            controller.copySelected(nil)
+            let copied = pump(
+                until: { board.string(forType: .string) == "orchard result" }, timeout: 1)
+            if !copied {
+                failures.append(
+                    pendingCapture
+                        ? "copy was lost during capture persistence"
+                        : "Return copied stale search results")
+            }
+            _ = pump(until: { false }, timeout: 0.05)
+            controller.panel.close()
+        }
+        if !failures.isEmpty { throw MnevoError(message: failures.joined(separator: "; ")) }
+    }
+
+    func testSelectAllUsesResponderChain() throws {
+        let controller = AppDelegate()
+        controller.setupWindow()
+        let previousMenu = NSApplication.shared.mainMenu
+        defer {
+            controller.panel.close()
+            NSApplication.shared.mainMenu = previousMenu
+        }
+        controller.installMainMenu()
+        controller.panel.makeKeyAndOrderFront(nil)
+        controller.search.stringValue = "Search with several words"
+        controller.panel.makeFirstResponder(controller.search)
+        controller.search.selectText(nil)
+        guard let editor = controller.search.currentEditor() as? NSTextView else {
+            throw MnevoError(message: "Search field editor did not acquire focus")
+        }
+        editor.setSelectedRange(NSRange(location: editor.string.utf16.count, length: 0))
+        let event = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+            windowNumber: controller.panel.windowNumber, context: nil, characters: "a",
+            charactersIgnoringModifiers: "a", isARepeat: false, keyCode: 0)!
+        guard
+            let item = NSApplication.shared.mainMenu?.items.flatMap({ $0.submenu?.items ?? [] })
+                .first(where: {
+                    $0.keyEquivalent == "a" && $0.keyEquivalentModifierMask == .command
+                }), item.target == nil
+        else {
+            throw MnevoError(
+                message: "Command-A is missing its standard responder-chain menu command")
+        }
+        // Command-launched tests may have no key window, so provide the real field editor as the receiver.
+        item.target = editor
+        defer { item.target = nil }
+        let handled = NSApplication.shared.mainMenu?.performKeyEquivalent(with: event) == true
+        guard
+            handled
+                && editor.selectedRange() == NSRange(location: 0, length: editor.string.utf16.count)
+        else {
+            throw MnevoError(
+                message: "Command-A did not select all search text through the application menu")
+        }
+    }
+}
