@@ -69,6 +69,8 @@ func runSettingsTests() throws {
     try settingsCheck(shortcuts.validationError() != nil, "Escape must stay available to dismiss windows")
     shortcuts.previewShortcut = KeyboardShortcut(keyCode: 18, modifiers: NSEvent.ModifierFlags.command.rawValue)
     try settingsCheck(shortcuts.validationError() != nil, "Command-number shortcuts must remain reserved for items")
+    shortcuts.previewShortcut = KeyboardShortcut(keyCode: 13, modifiers: NSEvent.ModifierFlags.command.rawValue)
+    try settingsCheck(shortcuts.validationError() != nil, "Command-W must stay available to close windows")
     try settingsCheck(AppSettings().validationError() == nil, "Default shortcuts must be valid")
 
     let modified = KeyboardShortcut(keyCode: 35, modifiers: NSEvent.ModifierFlags([.control, .option]).rawValue)
@@ -106,6 +108,18 @@ func runSettingsWindowTests() throws {
     try settingsCheck(hover.state == .on, "A rejected change must restore the previously saved value")
     guard let error = find("settingsError", in: content) as? NSTextField else { throw SettingsTestFailure(message: "Settings must display rejected changes") }
     try settingsCheck(!error.isHidden && !error.stringValue.isEmpty, "A rejected change must show a visible error")
+    guard let tabs = controller.window?.contentViewController as? NSTabViewController,
+          let appearance = tabs.tabViewItems.first(where: { $0.label == "Appearance" })?.viewController?.view,
+          let appearanceError = find("settingsError", in: appearance) as? NSTextField else {
+        throw SettingsTestFailure(message: "Settings must expose independent page feedback")
+    }
+    try settingsCheck(appearanceError.isHidden, "A General error must not appear on Appearance")
+    tabs.selectedTabViewItemIndex = 2
+    guard let thumbnails = find("showThumbnails", in: appearance) as? NSButton else { throw SettingsTestFailure(message: "Missing appearance control") }
+    thumbnails.performClick(nil)
+    try settingsCheck(!appearanceError.isHidden && error.isHidden, "Rejected Appearance changes must show feedback only on Appearance")
+    tabs.selectedTabViewItemIndex = 0
+    try settingsCheck(!error.isHidden && appearanceError.isHidden, "Returning to General must restore only its own feedback")
     guard let login = find("launchAtLogin", in: content) as? NSButton,
           let loginSettings = find("loginItemsSettings", in: content) as? NSButton,
           let status = find("loginItemStatus", in: content) as? NSTextField else {
@@ -138,18 +152,20 @@ func runSettingsWindowTests() throws {
     controller.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification))
     try settingsCheck(becameKey, "Returning to Settings must request fresh system state")
     func resetButton(in view: NSView) -> NSButton? {
-        if let button = view as? NSButton, button.title == "Reset Defaults" { return button }
+        if let button = view as? NSButton, button.identifier?.rawValue == "resetAllSettings" { return button }
         return view.subviews.lazy.compactMap { resetButton(in: $0) }.first
     }
     guard let reset = resetButton(in: content) else {
-        throw SettingsTestFailure(message: "Settings must expose Reset Defaults")
+        throw SettingsTestFailure(message: "Settings must expose Reset All Settings")
     }
     let changesBeforeReset = loginChanges
+    controller.onConfirmReset = { true }
     reset.performClick(nil)
-    try settingsCheck(loginChanges == changesBeforeReset && login.state == .mixed, "Reset Defaults must not alter the macOS login item")
+    try settingsCheck(loginChanges == changesBeforeReset && login.state == .mixed, "Reset All Settings must not alter the macOS login item")
     controller.window?.close()
     try runStorageSettingsWindowTests()
     try runSettingsLayoutTests()
+    try runAppearancePreviewSettingsTests()
     print("PASS: native settings controls apply candidates and visibly revert rejected changes")
 }
 
@@ -221,11 +237,11 @@ private func runStorageSettingsWindowTests() throws {
     try settingsCheck(!limit.isEnabled && !apply.isEnabled && !refresh.isEnabled && !reveal.isEnabled && !compact.isEnabled && !clear.isEnabled,
                       "Busy storage operations must disable storage controls")
     func resetButtons(in view: NSView) -> [NSButton] {
-        let own = (view as? NSButton).flatMap { $0.title == "Reset Defaults" ? $0 : nil }
+        let own = (view as? NSButton).flatMap { $0.identifier?.rawValue == "resetAllSettings" ? $0 : nil }
         return (own.map { [$0] } ?? []) + view.subviews.flatMap { resetButtons(in: $0) }
     }
     let resets = tabs.tabViewItems.flatMap { resetButtons(in: $0.viewController!.view) }
-    try settingsCheck(!resets.isEmpty && resets.allSatisfy { !$0.isEnabled }, "Busy storage must prevent Reset Defaults policy races on every tab")
+    try settingsCheck(!resets.isEmpty && resets.allSatisfy { !$0.isEnabled }, "Busy storage must prevent Reset All Settings policy races on every tab")
     controller.updateStorageUsage(StorageUsage(count: 12, rawBytes: 4000, storedBytes: 1000, diskBytes: 8192))
     let count = find("storageCount", in: page) as? NSTextField
     let savings = find("storageSavings", in: page) as? NSTextField
@@ -243,8 +259,16 @@ private func runStorageSettingsWindowTests() throws {
     for button in [refresh, reveal, compact, clear] { button.performClick(nil) }
     try settingsCheck(actions == ["refresh", "reveal", "compact", "clear"], "Storage buttons must invoke their supplied actions")
     limit.stringValue = "5000"
+    let changesBeforeReset = genericChanges
+    var confirmations = 0
+    controller.onConfirmReset = { confirmations += 1; return false }
     resets[0].performClick(nil)
-    try settingsCheck(limit.stringValue == "0", "Reset Defaults must discard an uncommitted storage limit draft")
+    try settingsCheck(confirmations == 1 && genericChanges == changesBeforeReset && limit.stringValue == "5000",
+                      "Cancelling Reset All Settings must preserve the saved preferences and unapplied draft")
+    controller.onConfirmReset = { confirmations += 1; return true }
+    resets[0].performClick(nil)
+    try settingsCheck(confirmations == 2 && genericChanges == changesBeforeReset + 1 && limit.stringValue == "0",
+                      "Confirmed Reset All Settings must apply defaults and discard an uncommitted storage limit draft")
     print("PASS: Storage stages validated limits, preserves drafts, displays usage and blocks policy races while busy")
 }
 
@@ -294,7 +318,7 @@ private func runSettingsLayoutTests() throws {
         guard let scroll = page.subviews.compactMap({ $0 as? NSScrollView }).first,
               let document = scroll.documentView,
               let stack = document.subviews.compactMap({ $0 as? NSStackView }).first,
-              let reset = page.subviews.compactMap({ $0 as? NSButton }).first(where: { $0.title == "Reset Defaults" }) else {
+              let reset = page.subviews.compactMap({ $0 as? NSButton }).first(where: { $0.identifier?.rawValue == "resetAllSettings" }) else {
             throw SettingsTestFailure(message: "Settings layout is incomplete")
         }
         let clip = scroll.contentView
@@ -303,8 +327,50 @@ private func runSettingsLayoutTests() throws {
         let gap = abs(viewportTop.y - contentTop.y)
         try settingsCheck(abs(gap - 24) <= 1, "\(tabs.tabViewItems[index].label) content must start 24 pt below the viewport top; found \(gap) pt")
         try settingsCheck(document.frame.height >= clip.bounds.height - 1, "Short settings pages must fill the viewport")
-        try settingsCheck(reset.frame.width <= reset.intrinsicContentSize.width + 1, "Reset Defaults must keep its compact intrinsic width")
+        try settingsCheck(reset.frame.width <= reset.intrinsicContentSize.width + 1, "Reset All Settings must keep its compact intrinsic width")
     }
     window.close()
-    print("PASS: short settings tabs stay top-aligned in tall windows and Reset Defaults remains compact")
+    print("PASS: short settings tabs stay top-aligned in tall windows and Reset All Settings remains compact")
+}
+
+private func runAppearancePreviewSettingsTests() throws {
+    let controller = SettingsWindowController(settings: AppSettings()) { _ in nil }
+    defer { controller.close() }
+    guard let tabs = controller.window?.contentViewController as? NSTabViewController else { throw SettingsTestFailure(message: "Missing appearance tabs") }
+    func find(_ identifier: String, in view: NSView) -> NSView? {
+        if view.identifier?.rawValue == identifier { return view }
+        return view.subviews.lazy.compactMap { find(identifier, in: $0) }.first
+    }
+    tabs.selectedTabViewItemIndex = 2
+    var chosen = AppSettings()
+    chosen.theme = .light
+    chosen.surface = .solid
+    chosen.fontSize = 18
+    chosen.cornerRadius = 20
+    chosen.opacity = 0.65
+    chosen.useCustomBackground = true
+    chosen.backgroundHex = "#000000"
+    chosen.accentHex = "#FFDD00"
+    controller.update(chosen)
+    guard let appearance = tabs.tabViewItems[2].viewController?.view,
+          let preview = find("appearancePreviewSurface", in: appearance) as? AppearanceSurface,
+          let title = find("appearancePreviewTitle", in: appearance) as? NSTextField,
+          let body = find("appearancePreviewBody", in: appearance) as? NSTextField else { throw SettingsTestFailure(message: "Appearance preview is incomplete") }
+    controller.window?.contentView?.layoutSubtreeIfNeeded()
+    try settingsCheck(title.font?.pointSize == 18 && title.textColor?.mnevoHexString == "#000000" && body.textColor?.mnevoHexString == "#FFFFFF",
+                      "Appearance preview must update font size and contrast-aware selection/body colors")
+    try settingsCheck(preview.layer?.cornerRadius == 20 && preview.alphaValue == 1 && preview.content.alphaValue == 1,
+                      "Appearance preview must use the selected corners while keeping its content opaque")
+    tabs.selectedTabViewItemIndex = 0
+    controller.updateOpenShortcutIssue("Open shortcut unavailable. Choose another shortcut.")
+    guard let general = tabs.tabViewItems[0].viewController?.view,
+          let issue = find("openShortcutIssue", in: general) as? NSTextField,
+          let clear = find("open", in: general) as? NSButton else { throw SettingsTestFailure(message: "Shortcut feedback is incomplete") }
+    try settingsCheck(!issue.isHidden && issue.stringValue.contains("unavailable"), "Startup shortcut failures must appear beside the Open history recorder")
+    chosen.openShortcut = nil
+    controller.update(chosen)
+    try settingsCheck(!issue.isHidden && !clear.isEnabled, "Unrelated refreshes must preserve startup feedback and disable clearing an absent shortcut")
+    controller.updateOpenShortcutIssue(nil)
+    try settingsCheck(issue.isHidden && issue.superview?.isHidden == true, "Clearing startup feedback must remove its row without leaving a gap")
+    print("PASS: live appearance preview updates readable colors and size; shortcut setup feedback stays local and persistent")
 }

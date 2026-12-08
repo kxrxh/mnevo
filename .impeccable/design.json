@@ -40,7 +40,7 @@
       },
       "label": {
         "displayName": "Label",
-        "purpose": "Clear all action and preview metadata."
+        "purpose": "Clear History… action and preview metadata."
       },
       "hint": {
         "displayName": "Hint",
@@ -72,7 +72,7 @@
       "name": "Search",
       "kind": "input",
       "refersTo": "search",
-      "description": "Native search field in a header containing only search and the More control, separated by 10 points. This browser illustration preserves the type size and placeholder, while AppKit owns the actual control appearance.",
+      "description": "Native search field in a header containing only search and More, separated by 10 points. Opening history focuses the field and selects its current text. Typing or using native Clear resets paging; standard Edit actions remain available. This browser illustration records default type and placeholder; AppKit owns rendering.",
       "html": "<input class=\"ds-search\" type=\"search\" placeholder=\"Search…\" aria-label=\"Search clipboard history\">",
       "css": ".ds-search{color-scheme:dark;font:14px system-ui;width:280px;height:28px}.ds-search:focus-visible{outline:none}"
     },
@@ -101,12 +101,12 @@
       "css": ".ds-image-row{display:flex;align-items:center;height:64px;padding:0 12px;background:#292929;color:CanvasText;color-scheme:dark}.ds-thumb{width:150px;height:52px;margin-right:auto}.ds-image-key{width:44px;text-align:right;font:500 13px system-ui;color:GrayText}"
     },
     {
-      "name": "Clear all footer",
+      "name": "History footer",
       "kind": "button",
-      "refersTo": "clear-all",
-      "description": "Borderless Clear all action with a right-aligned status. The native action opens a confirmation alert.",
-      "html": "<div class=\"ds-footer\"><button class=\"ds-clear\" type=\"button\">Clear all</button><span class=\"ds-hint\">Return to copy · ⌘V to paste</span></div>",
-      "css": ".ds-footer{display:flex;align-items:center;gap:12px;height:22px;padding:0 14px;background:#292929;color-scheme:dark}.ds-clear{border:0;padding:0;background:transparent;color:ButtonText;font:12px system-ui}.ds-clear:hover,.ds-clear:active{color:HighlightText}.ds-clear:focus-visible{outline:1px solid Highlight;outline-offset:2px}.ds-hint{margin-left:auto;font:11px system-ui;color:GrayText;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}"
+      "refersTo": "clear-history",
+      "description": "Borderless Clear History… opens a native confirmation. Newest and Older appear when paging is available or an older page is open. The right-aligned hint explains copying, paused recording, loading, and recovery; unavailable actions are disabled. This illustration shows the ordinary unpaged state.",
+      "html": "<div class=\"ds-footer\"><button class=\"ds-clear\" type=\"button\">Clear History…</button><span class=\"ds-hint\">Return to copy · ⌘V to paste</span></div>",
+      "css": ".ds-footer{display:flex;align-items:center;gap:10px;height:22px;padding:0 14px;background:#292929;color-scheme:dark}.ds-clear{border:0;padding:0;background:transparent;color:ButtonText;font:12px system-ui}.ds-clear:hover,.ds-clear:active{color:HighlightText}.ds-clear:focus-visible{outline:1px solid Highlight;outline-offset:2px}.ds-hint{margin-left:auto;font:11px system-ui;color:GrayText;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}"
     },
     {
       "name": "More options",
@@ -136,14 +136,14 @@
       "name": "Shortcut recorder",
       "kind": "input",
       "refersTo": "shortcut-recorder",
-      "description": "Native rounded recorder and adjacent clear action. Defaults: Open history ⇧⌘V, Preview Space, Delete Delete. Click to record; Escape cancels, Tab leaves, and clear disables the action. Invalid or unavailable combinations show an inline error and preserve saved settings. The browser illustration is static; AppKit handles recording.",
+      "description": "Native rounded recorder and adjacent clear action. Defaults: Open history ⇧⌘V, Preview Space, Delete Delete. Click to record; Escape cancels, Tab leaves, and Clear disables the action. Clear is disabled when unset. Invalid or unavailable combinations show a General-page error and preserve saved settings. AppKit handles recording.",
       "html": "<div class=\"ds-recorder-row\"><span class=\"ds-recorder-label\">Open history:</span><button class=\"ds-recorder\" type=\"button\" aria-label=\"Open history shortcut\">⇧⌘V</button><button class=\"ds-recorder-clear\" type=\"button\" aria-label=\"Clear Open history shortcut\" title=\"Disable open history shortcut\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"8\" r=\"7\" fill=\"currentColor\"/><path d=\"m5.5 5.5 5 5m0-5-5 5\" stroke=\"#292929\" stroke-width=\"1.4\"/></svg></button></div>",
       "css": ".ds-recorder-row{display:flex;align-items:center;gap:16px;padding:12px 26px;background:#202022;color:CanvasText;color-scheme:dark;font:13px system-ui}.ds-recorder-label{width:132px;text-align:right}.ds-recorder{border:0;border-radius:6px;padding:5px 12px;background:#333335;color:ButtonText;font:500 13px system-ui}.ds-recorder-clear{display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;background:transparent;color:GrayText}.ds-recorder:hover{background:#414143}.ds-recorder:active{background:#4a4a4c}.ds-recorder-clear:hover,.ds-recorder-clear:active{color:CanvasText}.ds-recorder:focus-visible,.ds-recorder-clear:focus-visible{outline:2px solid Highlight;outline-offset:2px}"
     }
   ],
   "narrative": {
     "northStar": "Compact clipboard history",
-    "overview": "Mnevo is a task-focused native macOS utility. Its pinned visual reference is a minimal Maccy-like dark popup: search above one history list, a clear blue selection, visible keyboard shortcuts, and a quiet footer. The content supplies the visual interest.\n\nThe popup supports quick scanning and copying. Larger content appears in one adjacent preview only when requested, keeping the history compact and memory use bounded. A separate native Settings window adjusts shortcuts, preview behavior, storage, and appearance while preserving the compact dark Solid default. General and Appearance changes apply immediately and persist between launches; history limits use Apply. This document captures the implemented native interface; the Swift sources are authoritative for AppKit rendering and behavior.",
+    "overview": "Mnevo is a task-focused native macOS utility. Its pinned visual reference is a minimal Maccy-like dark popup: search above one history list, a clear blue selection, visible keyboard shortcuts, and a quiet footer. The content supplies the visual interest.\n\nThe popup supports quick scanning and copying. Selecting a saved item copies it; the user then pastes with ⌘V in the destination app. Larger content appears in one adjacent preview only when requested, keeping the history compact and memory use bounded. A separate native Settings window adjusts shortcuts, preview behavior, storage, and appearance while preserving the compact dark Solid default. General and Appearance changes apply immediately and persist between launches; history limits use Apply. A Quick Guide explains the workflow separately from static About information. This document captures the implemented native interface; the Swift sources are authoritative for AppKit rendering and behavior.",
     "keyCharacteristics": [
       "Compact dark native popup with a single history list.",
       "Blue selection and right-aligned shortcuts for the first nine rows.",
@@ -153,11 +153,17 @@
     ],
     "rules": [
       "The popup header contains only search and More.",
-      "Empty history and no-results states use a compact 148-point height; the centered message has 14-point horizontal padding outside the scroll view. The scroll area has a 56-point minimum height.",
-      "Populated history requests 90 points plus row heights, with a 220-point floor and a ceiling of the smaller of 640 points or visible screen height minus 60 points.",
+      "Empty, no-results, and load-error states request 148 points. A centered message/recovery stack sits outside the scroll view with 14-point horizontal padding and an 8-point gap; the scroll area has a 56-point minimum height.",
+      "Populated history requests 90 points plus row heights, with a 148-point floor and a ceiling of the smaller of 640 points or visible screen height minus 60 points.",
       "Preview stays 400 points wide with a 480-point minimum height. Image previews fit the downscaled image and intrinsic metadata height; text previews match taller history. Dimensions are capped to the visible screen minus 16 points. Metadata wraps to at most three lines with 8-point top and bottom insets and an 8-point image-to-separator gap. Images align to the top and scale proportionally down without enlarging the window.",
-      "Opening Settings hides history and its preview. Closing Settings releases its controller and controls; reopening uses saved preferences, discards an unapplied history-limit draft, and preserves pending-storage busy state. Hiding history or deactivating Mnevo clears thumbnail cache and cell-held images; stale loads cannot repopulate a hidden cache.",
-      "Storage leads with Disk space and Saved items in 24-point medium monospaced digits. Its disk tooltip explains previews and search data. Separate 13-point Compression rows show Before compression, After compression, and Saved for clipboard payloads. Groups use 12-point gaps and short notes. The item limit defaults to 0 (Unlimited), accepts 0–1,000,000, and uses staged Apply with confirmation before pruning existing excess history. The policy removes oldest entries at startup and after captures. Cleanup pairs Free Up Space with a note that saved items are kept and Clear History… with a deletion note. Compaction preserves history and reports blocked reclamation. Busy operations disable Storage controls and every Reset Defaults button; usage refreshes on tab selection and captures while Storage is visible."
+      "Settings, About, and Quick Guide hide history and its preview before opening; active confirmations keep focus. Closing Settings or Quick Guide releases its controller. Reopening Settings restores saved preferences, discards an unapplied history-limit draft, and preserves pending-storage busy state. Hiding history or deactivating Mnevo clears thumbnails; stale loads cannot refill a hidden cache. Preview content is released on dismissal.",
+      "Storage leads with Disk space and Saved items in 24-point medium monospaced digits. Its disk tooltip explains previews and search data. Separate 13-point Compression rows show Before compression, After compression, and Saved for clipboard payloads. Groups use 12-point gaps and short notes. The item limit defaults to 0 (Unlimited), accepts 0–1,000,000, and uses staged Apply with confirmation before pruning existing excess history. The policy removes oldest entries at startup and after captures. Cleanup pairs Free Up Space with a note that saved items are kept and Clear History… with a deletion note. Compaction preserves history and reports blocked reclamation. Busy operations disable Storage controls and every Reset All Settings… button; usage refreshes on tab selection and captures while Storage is visible.",
+      "History shows at most 50 items per page and uses one-item lookahead for Older. Visible Newest/Older controls retain a return route from an empty older page. Clear History… confirms deletion; load errors offer Try Again and oversized queries offer Clear Search. Footer hints reflect paused, empty, loading, copy, and error states.",
+      "Choosing a row, Return, or ⌘1–9 copies the item; the user then pastes with ⌘V in the destination app. Reopening selects the current search query. Dismissal cancels pending copy intent. Standard Edit shortcuts and Window → Close Window (⌘W) remain available.",
+      "General uses compact Startup, Shortcuts, and Hover preview groups, with page-scoped validation and a visible unresolved Open shortcut issue. Reset All Settings… confirms its scope and preserves saved history and Launch at login. All settings pages use 12-point group gaps.",
+      "Appearance begins with a 112-point live sample using the shared native surface and fake clipboard rows. Theme and surface, Colors, and Layout group the immediate controls. The sample uses available width; Popup width changes history. Surface notes appear only for Reduce Transparency or the Liquid Glass fallback.",
+      "Quick Guide is a separate native window with system fonts, monochrome symbols, five workflow rows, configured shortcuts, and Open Settings…. About stays static: centered bundled logo, app name, version/build, description, and GitHub link.",
+      "By default, --preview uses an in-memory database, private clipboard, isolated preview settings, and recording off. Explicit data-directory and settings-suite overrides remain supported."
     ],
     "dos": [
       "Do preserve the compact dark Solid default, one history list, and native system typography.",

@@ -4,33 +4,34 @@ A native macOS clipboard manager with a Rust storage core and a small AppKit int
 
 ## Use
 
-Open `Mnevo.app`. Click its menu-bar icon or press **⌘⇧V**.
+Move `Mnevo.app` to a permanent location such as `/Applications` or `~/Applications`, then open it. Mnevo runs from the menu bar. Click its icon or press **⌘⇧V**; the global shortcut opens history at the pointer.
 
-The global Open shortcut places history at the pointer on its current screen. The popup stays inside the available screen area, including when its content changes height.
+- Type to search. Matches include all entered words and prefixes; punctuation separates words. The search field's clear button returns to the unfiltered list.
+- Click an item, press Return, or use ⌘1–9 to copy it. Then use **⌘V in the destination app**.
+- Press ↓ to browse results, then Space for an immediate preview. **More → Preview Selected** also opens it. Text previews support selection and scrolling; Escape returns to history.
+- Hold the pointer still over a row for **2 seconds** for a hover preview. Movement restarts the delay. Images scale down in a narrow pane beside history.
+- When more results exist, **Older** opens the next page; **Newest** returns to the first page. Paging stops at the last result rather than opening an empty page.
+- **⌘W** closes the active history, preview, Settings, or Quick Guide window. Standard search editing shortcuts work, including ⌘A to select all.
 
-Right-click or Control-click the menu-bar icon for Open History, Settings, Pause/Resume Recording, Storage Info, Clear History, About, and Quit. Clearing history asks for confirmation.
+Open **Quick Guide…** from More or the menu-bar context menu, or choose **Help → Mnevo Quick Guide**. **About Mnevo** separately shows the logo, app name, version, and GitHub link.
 
-- Type to search. Search matches all entered words, with prefixes; punctuation separates words.
-- Standard macOS editing shortcuts work in search, including ⌘A to select all.
-- Click an item, press Return, or use ⌘1–9 to copy it. Then use ⌘V in the destination app.
-- Hold the pointer still over an item for **2 seconds** to open its larger preview. Movement restarts the delay. Changing rows dismisses the previous preview.
-- The preview stays in a narrow, portrait pane beside history. Images scale down in their original proportions and cannot enlarge the window.
-- Press Space or choose **More → Preview Selected** for an immediate keyboard preview. Text previews accept keyboard focus and scrolling; Escape returns to history.
-- More contains pause/resume recording, older/newest pages, delete, storage information, and Quit. Clear all asks before deleting history.
+Right-click or Control-click the menu-bar icon for history, Settings, recording controls, Storage Info, Quick Guide, About, and Quit. **Pause Recording** changes the tray icon and shows a paused status in history; choose **Resume Recording** to capture again. **Clear History…** asks before deleting saved items.
 
-Open **Settings** with **⌘,** or **More → Settings**. History and its preview close so they cannot cover the settings controls. General and Appearance changes apply immediately and persist between launches; history limits use Apply.
+If history cannot load, use **Try Again**. An overly long search offers **Clear Search**. A failed capture leaves a footer notice with hover details; a later successful capture clears it.
 
-- General: show or hide the menu-bar icon, choose whether history opens at startup, configure Launch at login, record or disable the Open/Preview/Delete shortcuts, and adjust hover previews. Open defaults to **⌘⇧V**. Conflicting global shortcuts leave the previous binding in place.
-- Storage: view item count, disk usage, original/stored content sizes, and compression savings; apply a maximum item count; refresh usage, show the database in Finder, compact storage, or clear history.
-- Appearance: System/Light/Dark theme, background and selection colors, Solid/Frosted/Liquid Glass surfaces, backdrop opacity, corner radius, popup width, text size, and image thumbnails. Text and controls stay opaque. Reset Defaults restores the compact dark Solid appearance.
+## Settings
 
-Liquid Glass uses the native macOS 26+ effect; older systems use Frosted. Reduce Transparency switches effects to an opaque surface with matching text colors.
+Open Settings with **⌘,** or **More → Settings**. History and its preview close to keep the controls visible. General and Appearance changes apply immediately and persist; history limits use Apply. Validation errors stay on the page that needs attention.
 
-When the icon is hidden, use the Open shortcut or reopen the running Mnevo app from Finder to open Settings. Launch at login uses macOS Login Items; a pending approval appears in Settings with a link to the system controls. Reset Defaults restores Mnevo preferences without changing the system login item. Keep the app in a permanent location before enabling login startup.
+- **General:** Startup, Shortcuts, and Hover Preview groups. Show or hide the menu-bar icon, choose startup behavior, configure Launch at login, record or disable Open/Preview/Delete shortcuts, and adjust hover delay. Open defaults to **⌘⇧V**; conflicting global shortcuts preserve the previous binding.
+- **Storage:** disk space and saved-item totals, compression figures, history limit, Refresh, Show in Finder, Free Up Space, and Clear History.
+- **Appearance:** a live sample for theme, colors, and surfaces, plus opacity, corners, popup width, text size, and image thumbnails. Text and controls stay opaque.
 
-The supplied build is for Apple silicon, targeting macOS 13+. It was tested on macOS 27.2.1; earlier macOS versions and Intel builds have not been run.
+**Reset All Settings…** asks before restoring app preferences, including the history limit. Saved history and macOS Launch at login are unchanged.
 
-Preview mode uses `--preview`, synthetic items, and recording disabled. Quit that preview before opening the app normally to start recording your own clipboard. Launch at login is configured only through its Settings control; preview mode cannot change it.
+Liquid Glass uses the native macOS 26+ effect; older systems use Frosted. Reduce Transparency switches effects to an opaque surface. When the menu-bar icon is hidden, use the Open shortcut or reopen Mnevo from Finder to open Settings. Launch at login uses macOS Login Items; pending approval appears in Settings with a link to the system controls. Keep the app in a permanent location before enabling it.
+
+The supplied build is for Apple silicon, targeting macOS 13+. It was tested on macOS 27.2.1; macOS 13–26 and Intel hardware have not been exercised.
 
 ## Storage and limits
 
@@ -44,7 +45,7 @@ Captures are limited to 64 MiB per representation, 128 MiB total, and 256 pasteb
 
 Storage usage counts allocated space for the database, journal, and shared-memory files. Original/stored content and savings describe the clipboard payloads; disk usage also includes previews, search data, and other database overhead. Usage refreshes when Storage is selected and after new captures while that tab is visible. Compression remains automatic.
 
-Deleted entries free space for later history. **Free Up Space** returns unused database and journal space to disk while preserving the remaining history. If another reader blocks reclamation, it reports an error so you can retry. Maintenance runs on the storage queue; Storage controls and Reset Defaults are disabled while it runs. **Clear History…** keeps its confirmation dialog. **Storage Info** in either menu opens this tab.
+Deleted entries free space for later history. **Free Up Space** returns unused database and journal space to disk while preserving the remaining history. If another reader blocks reclamation, it reports an error so you can retry. Maintenance runs on the storage queue; Storage controls and Reset All Settings… are disabled while it runs. **Clear History…** keeps its confirmation dialog. **Storage Info** in either menu opens this tab.
 
 Normal storage: `~/Library/Application Support/Mnevo/history.sqlite`, in a private directory. It is local and unencrypted. Concealed, transient, autogenerated and known password-manager markers are ignored; ordinary copied secrets without these markers can still be recorded. Deleting entries is not secure erasure; SQLite can retain/reuse freed disk pages.
 
@@ -80,11 +81,15 @@ Requires Rust/Cargo and Apple's Swift/command-line tools.
 ./scripts/test.sh
 ```
 
-Build artifacts default to `.build/`; set `CLIPKEEP_BUILD_DIR` to put them elsewhere. The resulting app is locally ad-hoc signed, not notarized. Third-party license texts are included in the source and app bundle.
+Build artifacts default to `.build/`; set `CLIPKEEP_BUILD_DIR` to put them elsewhere. By default, the app is locally ad-hoc signed and not notarized. Third-party license texts are included in the source and app bundle.
+
+Create a versioned local ZIP and SHA-256 checksum with `MNEVO_SIGNING_IDENTITY=- ./scripts/package.sh`. Packages default to `.build/packages/`. See [RELEASING.md](RELEASING.md) for installation checks and the explicit Developer ID signing/notarization workflow required for a public macOS download. The package command does not publish to GitHub.
+
+For UI demonstrations, launch with `--preview`. By default it uses an in-memory database, a private clipboard, and the separate `dev.kxrxh.mnevo.preview` preference suite, with recording off. Explicit `MNEVO_DATA_DIR` and `MNEVO_SETTINGS_SUITE` overrides still select their specified locations. Quit preview mode and open the app normally to record the real clipboard; preview mode cannot change Launch at login.
 
 Native checks use a uniquely named temporary pasteboard and isolated preferences, never the normal clipboard. They also register and release temporary modified F19/F20 shortcuts to verify conflict handling. A restrictive command sandbox can block those macOS services.
 
-Verification passed with 31 Rust tests, Clippy with warnings denied, rustfmt, and 27 native checks covering clipboard restoration, privacy markers, previews, persistence, search/copy races, dwell timing, settings recovery, shortcuts, appearance, migration, layout, Startup controls, hidden-icon recovery, pointer placement through asynchronous resizing, Storage controls, retention, compaction, large-blob bounds and rollback, hidden-thumbnail cleanup, stale-load races, Settings release, and busy-state recovery after reopening. Login-control tests cover errors and pending approval through supplied callbacks. An isolated ad-hoc-signed test app successfully registered a native login item and then unregistered it; Mnevo's own login preference was not changed. Visual inspection verified all three Settings tabs, populated Storage usage, its Unlimited default, Refresh, and maintenance controls. The preview key-window focus assertion was skipped when macOS declined test-app activation. A logout/login cycle, VoiceOver, and pasting into destination apps were not exercised.
+Verification passed with 34 Rust tests, Clippy with warnings denied, rustfmt, and 30 native checks covering clipboard restoration, privacy markers, previews, persistence, search/copy races, dwell timing, settings recovery, shortcuts, appearance, migration, layout, Startup controls, hidden-icon recovery, pointer placement through asynchronous resizing, Storage controls, retention, compaction, large-blob bounds and rollback, hidden-thumbnail cleanup, stale-load races, Settings release, and busy-state recovery after reopening. Login-control tests cover errors and pending approval through supplied callbacks. An isolated ad-hoc-signed test app successfully registered a native login item and then unregistered it; Mnevo's own login preference was not changed. Visual inspection verified all three Settings tabs, populated Storage usage, its Unlimited default, Refresh, and maintenance controls. The automated preview focus assertion was skipped when macOS declined test-app activation; interactive checks verified preview focus, Escape dismissal, ⌘A, ⌘W, search clearing while browsing, paging, the guide, and light/Dark appearance with Solid and Liquid Glass. A logout/login cycle, VoiceOver, and pasting into destination apps were not exercised.
 
 Reproduce the storage benchmark with a fresh destination path:
 

@@ -37,6 +37,9 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
     let settingsStore: SettingsStore?
     var settings: AppSettings
     var settingsWindow: SettingsWindowController?
+    var helpWindow: HelpWindowController?
+    var openShortcutIssue: String?
+    var captureIssue: String?
     init(clipboard: NSPasteboard = .general, settingsStore: SettingsStore? = nil) {
         self.clipboard = clipboard
         self.settingsStore = settingsStore
@@ -46,8 +49,9 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
     func applySettings(_ candidate: AppSettings) -> String? {
         let value = candidate.normalized()
         if let error = value.validationError() { return error }
-        if !preview && value.openShortcut != settings.openShortcut {
+        if !preview && (value.openShortcut != settings.openShortcut || openShortcutIssue != nil) {
             if let error = replaceOpenShortcut(value.openShortcut) { return error }
+            openShortcutIssue = nil
         }
         let limitChanged = value.historyLimit != settings.historyLimit
         settings = value
@@ -57,6 +61,8 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         applyAppearance()
         closePreview()
         settingsWindow?.update(value)
+        settingsWindow?.updateOpenShortcutIssue(openShortcutIssue)
+        updateHistoryStatus()
         return nil
     }
     func applyAppearance() {
@@ -73,6 +79,8 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         message.textColor = settings.secondaryTextColor
         emptyLabel.textColor = settings.secondaryTextColor
         clearButton?.contentTintColor = settings.bodyColor
+        newest.contentTintColor = settings.bodyColor
+        older.contentTintColor = settings.bodyColor
         table.reloadData()
         if !rows.isEmpty { table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<rows.count)) }
     }
@@ -100,6 +108,11 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
     let table = HistoryTable()
     let message = NSTextField(labelWithString: "")
     let older = NSButton(title: "Older", target: nil, action: nil)
+    let newest = NSButton(title: "Newest", target: nil, action: nil)
+    let retryButton = NSButton(title: "Try Again", target: nil, action: nil)
+    var hasMore = false
+    var historyLoadFailed = false
+    var requestedQuery: String?
     var rows: [Entry] = []
     var lastCount = 0
     var recording = true
@@ -134,11 +147,14 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         do {
-            let base = try mnevoStorageDirectory().path
-            try FileManager.default.createDirectory(atPath: base, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: base)
-            storage = try Storage(path: base + "/history.sqlite")
-            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: base + "/history.sqlite")
+            let path = try mnevoStoragePath(preview: preview)
+            if path != ":memory:" {
+                let base = URL(fileURLWithPath: path).deletingLastPathComponent().path
+                try FileManager.default.createDirectory(atPath: base, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+                try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: base)
+            }
+            storage = try Storage(path: path)
+            if path != ":memory:" { try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path) }
             setupWindow()
             setupMenu()
             installMainMenu()
@@ -191,6 +207,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
                 timer?.tolerance = 0.1
             }
             configureHistoryLimit(settings.historyLimit)
+            updateRecordingPresentation()
             if preview || settings.openHistoryOnLaunch { showHistory(nil) }
         } catch { showFatal(error) }
     }
@@ -200,6 +217,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         return false
     }
     func applicationDidResignActive(_ notification: Notification) {
+        copyAfterSearch = false
         closePreview()
         releaseThumbnails()
     }
@@ -209,6 +227,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         pendingSearch?.cancel()
         releaseHotkeys()
         queue.sync { _ = try? storage?.json("checkpoint", as: [String: String].self) }
+        if preview { clipboard.releaseGlobally() }
     }
     func setupMenu() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -230,6 +249,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         optionsMenu.addItem(.separator())
         action(optionsMenu, "Pause Recording", #selector(toggleRecording(_:)))
         action(optionsMenu, "Storage Info", #selector(storageInfo(_:)))
+        action(optionsMenu, "Quick Guide…", #selector(openGuide(_:)))
         action(optionsMenu, "About Mnevo", #selector(about(_:)))
         action(statusMenu, "Open History", #selector(showHistory(_:)))
         statusMenu.addItem(.separator())
@@ -238,6 +258,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         action(statusMenu, "Storage Info", #selector(storageInfo(_:)))
         action(statusMenu, "Clear History…", #selector(clearHistory(_:)))
         statusMenu.addItem(.separator())
+        action(statusMenu, "Quick Guide…", #selector(openGuide(_:)))
         action(statusMenu, "About Mnevo", #selector(about(_:)))
         for menu in [optionsMenu, statusMenu] {
             menu.addItem(.separator())
@@ -260,13 +281,20 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
             menuItem.title = recording ? "Pause Recording" : "Resume Recording"
             return !preview
         }
-        if menuItem.action == #selector(clearHistory(_:)) { return !storageOperationPending }
+        if menuItem.action == #selector(clearHistory(_:)) { return !storageOperationPending && !restoring && !knownEmptyHistory }
+        if menuItem.action == #selector(deleteSelected(_:)) || menuItem.action == #selector(previewSelected(_:)) { return canUseSelection }
+        if menuItem.action == #selector(olderPage(_:)) { return resultsReady && hasMore && !storageOperationPending }
+        if menuItem.action == #selector(newestPage(_:)) { return resultsReady && cursor > 0 && !storageOperationPending }
+        if menuItem.action == #selector(closeFrontWindow(_:)) { return NSApplication.shared.keyWindow != nil && NSApplication.shared.modalWindow == nil }
         return true
     }
     func installMainMenu() {
         let menu = NSMenu()
         let appItem = NSMenuItem()
         let appMenu = NSMenu(title: "Mnevo")
+        let about = appMenu.addItem(withTitle: "About Mnevo", action: #selector(about(_:)), keyEquivalent: "")
+        about.target = self
+        appMenu.addItem(.separator())
         let settingsItem = appMenu.addItem(withTitle: "Settings…", action: #selector(openSettings(_:)), keyEquivalent: ",")
         settingsItem.target = self
         appMenu.addItem(.separator())
@@ -287,9 +315,52 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         editItem.submenu = editMenu
         menu.addItem(editItem)
+        let windowItem = NSMenuItem()
+        let windowMenu = NSMenu(title: "Window")
+        let close = windowMenu.addItem(withTitle: "Close Window", action: #selector(closeFrontWindow(_:)), keyEquivalent: "w")
+        close.target = self
+        windowItem.submenu = windowMenu
+        menu.addItem(windowItem)
+        let helpItem = NSMenuItem()
+        let helpMenu = NSMenu(title: "Help")
+        let guide = helpMenu.addItem(withTitle: "Mnevo Quick Guide", action: #selector(openGuide(_:)), keyEquivalent: "")
+        guide.target = self
+        helpItem.submenu = helpMenu
+        menu.addItem(helpItem)
+        NSApplication.shared.windowsMenu = windowMenu
+        NSApplication.shared.helpMenu = helpMenu
         NSApplication.shared.mainMenu = menu
     }
+    @objc func closeFrontWindow(_ sender: Any?) {
+        guard NSApplication.shared.modalWindow == nil, let window = NSApplication.shared.keyWindow else { return }
+        if window === previewPane { closePreview(); panel?.makeKeyAndOrderFront(nil) }
+        else if window === panel { panel.orderOut(nil) }
+        else { window.performClose(sender) }
+    }
+    func focusModalWindow() -> Bool {
+        guard let modal = NSApplication.shared.modalWindow else { return false }
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        modal.makeKeyAndOrderFront(nil)
+        return true
+    }
+    @objc func openGuide(_ sender: Any?) {
+        guard !focusModalWindow() else { return }
+        closePreview()
+        panel?.orderOut(nil)
+        if helpWindow == nil {
+            var guideSettings = settings
+            if openShortcutIssue != nil { guideSettings.openShortcut = nil }
+            helpWindow = HelpWindowController(settings: guideSettings, recording: recording || preview)
+            helpWindow?.onClose = { [weak self] in self?.helpWindow = nil }
+            helpWindow?.onOpenSettings = { [weak self] in self?.openSettings(nil) }
+        }
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        helpWindow?.showWindow(nil)
+        helpWindow?.window?.makeKeyAndOrderFront(nil)
+    }
     @objc func openSettings(_ sender: Any?) {
+        guard !focusModalWindow() else { return }
+        helpWindow?.close()
         closePreview()
         panel?.orderOut(nil)
         if settingsWindow == nil {
@@ -303,8 +374,10 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
                     if let hotkey = self.hotkey { UnregisterEventHotKey(hotkey) }
                     self.hotkey = nil
                     self.registeredShortcut = nil
-                } else if let error = self.replaceOpenShortcut(self.settings.openShortcut) {
-                    self.message.stringValue = error
+                } else {
+                    self.openShortcutIssue = self.replaceOpenShortcut(self.settings.openShortcut)
+                    self.settingsWindow?.updateOpenShortcutIssue(self.openShortcutIssue)
+                    self.updateHistoryStatus()
                 }
             }
             settingsWindow?.onLaunchAtLoginChange = { [weak self] enabled in self?.setLaunchAtLogin(enabled) }
@@ -326,6 +399,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
             }
         }
         settingsWindow?.update(settings)
+        settingsWindow?.updateOpenShortcutIssue(openShortcutIssue)
         refreshLoginItemSettings()
         refreshStorageUsage()
         NSApplication.shared.activate(ignoringOtherApps: true)
@@ -388,6 +462,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         optionsMenu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.minY), in: sender)
     }
     @objc func about(_ sender: Any?) {
+        guard !focusModalWindow() else { return }
         closePreview()
         panel?.orderOut(nil)
         let paragraph = NSMutableParagraphStyle()
@@ -451,13 +526,14 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
     func beginStorageWork(_ message: String) -> Bool {
         guard storage != nil, !storageOperationPending else { return false }
         storageOperationPending = true
-        clearButton?.isEnabled = false
+        closePreview()
+        updateHistoryStatus()
         settingsWindow?.setStorageBusy(true, message: message)
         return true
     }
     func finishStorageWork(message: String = "", error: Error? = nil) {
         storageOperationPending = false
-        clearButton?.isEnabled = true
+        updateHistoryStatus()
         if let error { self.message.stringValue = error.localizedDescription }
         settingsWindow?.setStorageBusy(false, message: message, error: error?.localizedDescription)
         refreshStorageUsage()
@@ -512,7 +588,8 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         }
     }
     func setupHotkey() {
-        if let error = replaceOpenShortcut(settings.openShortcut) { message.stringValue = error }
+        openShortcutIssue = replaceOpenShortcut(settings.openShortcut)
+        updateHistoryStatus()
     }
     func replaceOpenShortcut(_ shortcut: KeyboardShortcut?) -> String? {
         if shortcut == registeredShortcut && (shortcut == nil || hotkey != nil) { return nil }
@@ -569,6 +646,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         panel.contentView = surface
         let content = surface.content
         (panel as? HistoryPanel)?.onHide = { [weak self] in
+            self?.copyAfterSearch = false
             self?.closePreview()
             self?.releaseThumbnails()
         }
@@ -578,6 +656,9 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         search.font = .systemFont(ofSize: 14)
         search.focusRingType = .none
         search.delegate = self
+        search.target = self
+        search.action = #selector(searchChanged(_:))
+        search.sendsSearchStringImmediately = true
         search.setAccessibilityLabel("Search clipboard history")
         optionsButton.image = NSImage(systemSymbolName: "ellipsis.circle", accessibilityDescription: "More options")
         optionsButton.isBordered = false
@@ -608,7 +689,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         table.copySelection = { [weak self] in self?.copySelected(nil) }
         table.deleteSelection = { [weak self] in self?.deleteSelected(nil) }
         table.hover = { [weak self] row in
-            guard let self, self.settings.hoverPreview else { return }
+            guard let self, self.settings.hoverPreview, !self.storageOperationPending, !self.restoring else { return }
             self.hoverRow(row, delay: self.settings.hoverDelay)
         }
         table.didScroll = { [weak self] in self?.closePreview() }
@@ -622,31 +703,59 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         emptyLabel.textColor = .secondaryLabelColor
         emptyLabel.alignment = .center
         emptyLabel.lineBreakMode = .byTruncatingTail
-        emptyLabel.translatesAutoresizingMaskIntoConstraints = false
-        content.addSubview(emptyLabel)
+        retryButton.target = self
+        retryButton.action = #selector(retryHistory(_:))
+        retryButton.bezelStyle = .rounded
+        retryButton.identifier = NSUserInterfaceItemIdentifier("retryHistory")
+        retryButton.isHidden = true
+        let emptyState = NSStackView(views: [emptyLabel, retryButton])
+        emptyState.orientation = .vertical
+        emptyState.alignment = .centerX
+        emptyState.spacing = 8
+        emptyState.translatesAutoresizingMaskIntoConstraints = false
+        content.addSubview(emptyState)
         let separator = NSBox()
         separator.boxType = .separator
-        let clear = NSButton(title: "Clear all", target: self, action: #selector(clearHistory(_:)))
+        let clear = NSButton(title: "Clear History…", target: self, action: #selector(clearHistory(_:)))
         clearButton = clear
         clear.isBordered = false
         clear.font = .systemFont(ofSize: 12)
+        clear.toolTip = "Remove all saved clipboard items. You will be asked to confirm."
+        newest.target = self
+        newest.action = #selector(newestPage(_:))
+        newest.identifier = NSUserInterfaceItemIdentifier("newestHistory")
+        newest.toolTip = "Show the newest matching items"
+        older.target = self
+        older.action = #selector(olderPage(_:))
+        older.identifier = NSUserInterfaceItemIdentifier("olderHistory")
+        older.toolTip = "Show the next page of older matching items"
+        for button in [clear, newest, older] {
+            button.isBordered = false
+            button.font = .systemFont(ofSize: 12)
+            button.setContentHuggingPriority(.required, for: .horizontal)
+        }
+        newest.isHidden = true
+        older.isHidden = true
         message.stringValue = "Return to copy · ⌘V to paste"
         message.textColor = .secondaryLabelColor
         message.font = .systemFont(ofSize: 11)
         message.lineBreakMode = .byTruncatingTail
         message.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        message.setContentHuggingPriority(.defaultLow, for: .horizontal)
         message.alignment = .right
-        let footer = NSStackView(views: [clear, message])
+        let footer = NSStackView(views: [clear, newest, older, message])
         footer.orientation = .horizontal
-        footer.spacing = 12
+        footer.distribution = .fill
+        footer.spacing = 10
         for view in [header, scroll, separator, footer] {
             view.translatesAutoresizingMaskIntoConstraints = false
             content.addSubview(view)
         }
         NSLayoutConstraint.activate([
-            emptyLabel.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 14),
-            emptyLabel.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -14),
-            emptyLabel.centerYAnchor.constraint(equalTo: scroll.centerYAnchor),
+            emptyState.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 14),
+            emptyState.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -14),
+            emptyState.centerYAnchor.constraint(equalTo: scroll.centerYAnchor),
+            emptyLabel.widthAnchor.constraint(equalTo: emptyState.widthAnchor),
             header.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 14),
             header.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
             header.topAnchor.constraint(equalTo: content.topAnchor, constant: 10),
@@ -666,6 +775,39 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
             footer.heightAnchor.constraint(equalToConstant: 22),
         ])
         applyAppearance()
+        updateHistoryStatus()
+    }
+    var knownEmptyHistory: Bool { resultsReady && renderedQuery == "" && renderedCursor == 0 && rows.isEmpty }
+    var canUseSelection: Bool { resultsReady && !restoring && !storageOperationPending && rows.indices.contains(table.selectedRow) }
+    func refreshHistoryControls() {
+        let paging = hasMore || cursor > 0
+        newest.isHidden = !paging
+        older.isHidden = !paging
+        newest.isEnabled = resultsReady && cursor > 0 && !storageOperationPending && !restoring
+        older.isEnabled = resultsReady && hasMore && !storageOperationPending && !restoring
+        clearButton?.isEnabled = !storageOperationPending && !restoring && !knownEmptyHistory
+        table.isEnabled = resultsReady && !storageOperationPending && !restoring
+    }
+    func updateHistoryStatus() {
+        refreshHistoryControls()
+        if storageOperationPending { message.stringValue = "Updating history…" }
+        else if restoring { message.stringValue = "Copying…" }
+        else if historyLoadFailed { message.stringValue = search.stringValue.utf8.count > 1024 ? "Use a shorter search" : "Couldn’t load history" }
+        else if !resultsReady { message.stringValue = "Searching…" }
+        else if preview { message.stringValue = "Preview · recording off" }
+        else if openShortcutIssue != nil { message.stringValue = "Open shortcut unavailable · ⌘, for settings" }
+        else if !recording { message.stringValue = rows.isEmpty ? "Paused · use More to resume" : "Paused · Return to copy" }
+        else if captureIssue != nil { message.stringValue = "Last copy wasn’t saved" }
+        else if knownEmptyHistory { message.stringValue = settings.openShortcut.map { "Open with \($0.displayName)" } ?? "Settings: ⌘," }
+        else if rows.isEmpty { message.stringValue = cursor > 0 ? "Use Newest to go back" : "Try another search" }
+        else { message.stringValue = "Return to copy · ⌘V to paste" }
+        if !historyLoadFailed { message.toolTip = openShortcutIssue ?? (recording && !preview ? captureIssue : nil) ?? message.stringValue }
+    }
+    func updateRecordingPresentation() {
+        let paused = !recording && !preview
+        statusItem?.button?.image = NSImage(systemSymbolName: paused ? "pause.circle" : "clipboard", accessibilityDescription: paused ? "Mnevo — recording paused" : "Mnevo clipboard history")
+        statusItem?.button?.toolTip = paused ? "Recording paused — right-click to resume" : "Mnevo — click for history, right-click for options"
+        updateHistoryStatus()
     }
     @objc func showHistory(_ sender: Any?) {
         showHistory(at: nil)
@@ -675,6 +817,8 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         return panel?.screen ?? NSScreen.main
     }
     func showHistory(at point: NSPoint?) {
+        guard !focusModalWindow() else { return }
+        copyAfterSearch = false
         pendingHistoryPoint = point
         if let point, let visible = historyScreen(at: point)?.visibleFrame {
             let size = NSSize(width: CGFloat(settings.popupWidth), height: panel.frame.height)
@@ -685,6 +829,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         NSApplication.shared.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)
         panel.makeFirstResponder(search)
+        search.selectText(nil)
         reload()
     }
     func poll() {
@@ -704,56 +849,52 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
                     capturePending = false
                     switch result {
                     case .success:
+                        captureIssue = nil
                         if panel.isVisible && cursor == 0 { reload() }
                         if settingsWindow?.window?.isVisible == true && settingsWindow?.isStorageTabSelected == true { refreshStorageUsage() }
-                    case .failure(let error): message.stringValue = error.localizedDescription
+                    case .failure(let error): captureIssue = error.localizedDescription; updateHistoryStatus()
                     }
                 }
             }
-        } catch { message.stringValue = error.localizedDescription }
+        } catch { captureIssue = error.localizedDescription; updateHistoryStatus() }
     }
     func reload(immediate: Bool = false) {
         closePreview()
         pendingSearch?.cancel()
         generation += 1
         let version = generation, query = search.stringValue, before = cursor
-        if renderedQuery != query || renderedCursor != before {
-            resultsReady = false
-            rows = []
-            table.reloadData()
-            emptyLabel.isHidden = false
-            emptyLabel.stringValue = "Searching…"
-            message.stringValue = "Searching…"
+        requestedQuery = query
+        historyLoadFailed = false
+        retryButton.isHidden = true
+        resultsReady = false
+        rows = []
+        table.reloadData()
+        emptyLabel.isHidden = false
+        emptyLabel.stringValue = "Searching…"
+        updateHistoryStatus()
+        if query.utf8.count > 1024 {
+            showHistoryLoadError(ClipError(message: "Search is limited to 1024 bytes. Try a few words instead."))
+            return
         }
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             do {
-                let result = try self.storage.json("list", id: before, query: query, as: [Entry].self)
+                let result = try self.storage.json("list-page", id: before, query: query, as: HistoryPage.self)
                 DispatchQueue.main.async { [self] in
                     guard self.generation == version else { return }
-                    self.rows = result
+                    self.rows = result.entries
+                    self.hasMore = result.has_more
                     self.renderedQuery = query
                     self.renderedCursor = before
                     self.resultsReady = true
-                    let contentHeight = self.rows.reduce(CGFloat(90)) { $0 + ($1.has_thumbnail && self.settings.showThumbnails ? 64 : 30) }
-                    let visible = self.historyScreen(at: self.pendingHistoryPoint)?.visibleFrame
-                    let maxHeight = min(640, (visible?.height ?? 800) - 60)
-                    let height = min(maxHeight, self.rows.isEmpty ? 148 : max(220, contentHeight))
-                    var frame = self.panel.frame
-                    frame.origin.y += frame.height - height
-                    frame.size.height = height
-                    if let visible {
-                        let point = self.pendingHistoryPoint ?? NSPoint(x: frame.minX, y: frame.maxY)
-                        frame = HistoryPanel.frame(at: point, size: frame.size, within: visible)
-                    }
-                    self.pendingHistoryPoint = nil
-                    self.panel.setFrame(frame, display: true)
+                    self.resizeHistoryToContents()
                     self.table.reloadData()
                     self.emptyLabel.isHidden = !self.rows.isEmpty
-                    self.emptyLabel.stringValue = query.isEmpty ? "Copy something to start your history." : "No matching items."
+                    self.emptyLabel.stringValue = before > 0 ? "No older items." : query.isEmpty
+                        ? (!self.recording && !self.preview ? "Recording is paused." : "Copy text, an image or a file to start.")
+                        : "No matching items."
                     if !self.rows.isEmpty { self.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false) }
-                    self.older.isEnabled = self.rows.count == 50
-                    self.message.stringValue = self.preview ? "Preview · recording off" : "Return to copy · ⌘V to paste"
+                    self.updateHistoryStatus()
                     if self.copyAfterSearch {
                         self.copyAfterSearch = false
                         self.copySelected(nil)
@@ -762,19 +903,56 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
             } catch {
                 DispatchQueue.main.async {
                     guard self.generation == version else { return }
-                    self.rows = []
-                    self.resultsReady = false
-                    self.copyAfterSearch = false
-                    self.table.reloadData()
-                    self.older.isEnabled = false
-                    self.message.stringValue = error.localizedDescription
+                    self.showHistoryLoadError(error)
                 }
             }
         }
         pendingSearch = work
         queue.asyncAfter(deadline: .now() + (immediate ? 0 : 0.12), execute: work)
     }
-    func controlTextDidChange(_ notification: Notification) { copyAfterSearch = false; cursor = 0; reload() }
+    func resizeHistoryToContents() {
+        let contentHeight = rows.reduce(CGFloat(90)) { $0 + ($1.has_thumbnail && settings.showThumbnails ? 64 : 30) }
+        let visible = historyScreen(at: pendingHistoryPoint)?.visibleFrame
+        let maxHeight = min(640, (visible?.height ?? 800) - 60)
+        let height = min(maxHeight, max(148, contentHeight))
+        var frame = panel.frame
+        frame.origin.y += frame.height - height
+        frame.size.height = height
+        if let visible {
+            let point = pendingHistoryPoint ?? NSPoint(x: frame.minX, y: frame.maxY)
+            frame = HistoryPanel.frame(at: point, size: frame.size, within: visible)
+        }
+        pendingHistoryPoint = nil
+        panel.setFrame(frame, display: true)
+    }
+    func showHistoryLoadError(_ error: Error) {
+        rows = []
+        resultsReady = false
+        copyAfterSearch = false
+        hasMore = false
+        historyLoadFailed = true
+        resizeHistoryToContents()
+        table.reloadData()
+        emptyLabel.isHidden = false
+        let longSearch = search.stringValue.utf8.count > 1024
+        emptyLabel.stringValue = longSearch ? "Search is too long." : "Couldn’t load history."
+        retryButton.title = longSearch ? "Clear Search" : "Try Again"
+        retryButton.isHidden = false
+        message.toolTip = error.localizedDescription
+        updateHistoryStatus()
+    }
+    @objc func retryHistory(_ sender: Any?) {
+        if search.stringValue.utf8.count > 1024 { search.stringValue = ""; cursor = 0 }
+        copyAfterSearch = false
+        reload(immediate: true)
+    }
+    @objc func searchChanged(_ sender: Any?) {
+        guard search.stringValue != requestedQuery else { return }
+        copyAfterSearch = false
+        cursor = 0
+        reload()
+    }
+    func controlTextDidChange(_ notification: Notification) { searchChanged(notification.object) }
     func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
         if commandSelector == #selector(NSResponder.insertNewline(_:)) { copySelected(nil); return true }
         if commandSelector == #selector(NSResponder.moveDown(_:)) {
@@ -891,10 +1069,11 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         DispatchQueue.main.asyncAfter(deadline: .now() + (delay ?? settings.hoverDelay), execute: work)
     }
     @objc func previewSelected(_ sender: Any?) { hoverRow(table.selectedRow, delay: 0, focus: true) }
-    @objc func newestPage(_ sender: Any?) { cursor = 0; reload() }
-    @objc func olderPage(_ sender: Any?) { guard let last = rows.last else { return }; cursor = last.id; reload() }
+    @objc func newestPage(_ sender: Any?) { guard resultsReady, !storageOperationPending else { return }; cursor = 0; reload() }
+    @objc func olderPage(_ sender: Any?) { guard resultsReady, hasMore, !storageOperationPending, let last = rows.last else { return }; cursor = last.id; reload() }
     @objc func copySelected(_ sender: Any?) {
-        guard !restoring else { return }
+        guard !restoring, !storageOperationPending else { return }
+        if historyLoadFailed { retryHistory(nil); return }
         guard resultsReady && renderedQuery == search.stringValue && renderedCursor == cursor else {
             copyAfterSearch = true
             reload(immediate: true)
@@ -903,23 +1082,28 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         guard rows.indices.contains(table.selectedRow) else { return }
         let id = rows[table.selectedRow].id
         restoring = true
+        refreshHistoryControls()
         message.stringValue = "Copying…"
         queue.async { [self] in
             let result = Result { try storage.load(id) }
             DispatchQueue.main.async { [self] in
-                defer { restoring = false }
+                defer { restoring = false; refreshHistoryControls() }
                 do {
                     let formats = try result.get()
                     try restore(formats, to: clipboard)
                     lastCount = clipboard.changeCount
+                    captureIssue = nil
                     panel.orderOut(nil)
                     previousApp?.activate(options: [])
-                } catch { message.stringValue = error.localizedDescription }
+                } catch {
+                    message.stringValue = "Couldn’t copy — try again"
+                    message.toolTip = error.localizedDescription
+                }
             }
         }
     }
     @objc func deleteSelected(_ sender: Any?) {
-        guard rows.indices.contains(table.selectedRow) else { return }
+        guard canUseSelection else { return }
         let id = rows[table.selectedRow].id
         queue.async { [self] in
             do {
@@ -933,6 +1117,8 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         recording.toggle()
         lastCount = clipboard.changeCount
         sender.title = recording ? "Pause Recording" : "Resume Recording"
+        updateRecordingPresentation()
+        if knownEmptyHistory { emptyLabel.stringValue = recording ? "Copy text, an image or a file to start." : "Recording is paused." }
     }
     @objc func storageInfo(_ sender: Any?) {
         openSettings(nil)
@@ -951,15 +1137,16 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
     static func main() {
         if CommandLine.arguments.contains("--self-test") {
             NSApplication.shared.finishLaunching()
-            do { try runNativeTests(); try runStorageTests(); try runStorageSettingsTests(); try runStorageControllerTests(); try runWindowTests(); try runPopupGeometryTests(); try runPointerGeometryTests(); try runPointerPopupTests(); try runControllerTests(); try runSettingsTests(); try runSettingsWindowTests(); try runShortcutRecorderTests(); try runAppearanceTests(); try runStoragePathTests(); try runAppSettingsTests(); try runSearchEditingTests(); try runStartupSettingsTests(); try runDwellTests() }
+            do { try runNativeTests(); try runStorageTests(); try runStorageSettingsTests(); try runStorageControllerTests(); try runWindowTests(); try runPopupGeometryTests(); try runPointerGeometryTests(); try runPointerPopupTests(); try runControllerTests(); try runSettingsTests(); try runSettingsWindowTests(); try runShortcutRecorderTests(); try runAppearanceTests(); try runStoragePathTests(); try runAppSettingsTests(); try runSearchEditingTests(); try runStartupSettingsTests(); try runReleaseInteractionTests(); try runDwellTests() }
             catch { fputs("FAIL: \(error.localizedDescription)\n", stderr); exit(1) }
             return
         }
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
-        let suite = ProcessInfo.processInfo.environment["MNEVO_SETTINGS_SUITE"]
+        let preview = CommandLine.arguments.contains("--preview")
+        let suite = ProcessInfo.processInfo.environment["MNEVO_SETTINGS_SUITE"] ?? (preview ? "dev.kxrxh.mnevo.preview" : nil)
         let defaults = suite.flatMap(UserDefaults.init(suiteName:)) ?? .standard
-        let delegate = App(settingsStore: SettingsStore(defaults: defaults))
+        let delegate = App(clipboard: preview ? .withUniqueName() : .general, settingsStore: SettingsStore(defaults: defaults))
         app.delegate = delegate
         withExtendedLifetime(delegate) { app.run() }
     }

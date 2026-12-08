@@ -8,6 +8,7 @@ struct Entry: Decodable {
     let stored_bytes: Int64
     var has_thumbnail: Bool = false
 }
+struct HistoryPage: Decodable { let entries: [Entry]; let has_more: Bool }
 struct Representation: Decodable { let item: UInt32; let kind: String }
 struct PreviewInfo: Decodable { let kind: String; let detail: String }
 struct Statistics: Decodable { let count: Int64; let raw_bytes: Int64; let stored_bytes: Int64 }

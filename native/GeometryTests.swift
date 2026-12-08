@@ -50,7 +50,8 @@ func runPopupGeometryTests() throws {
     check(controller.resultsReady, "Empty history did not load")
     controller.panel.contentView?.layoutSubtreeIfNeeded()
     if let content = controller.panel.contentView {
-        let label = controller.emptyLabel.alignmentRect(forFrame: controller.emptyLabel.frame)
+        let frame = controller.emptyLabel.convert(controller.emptyLabel.bounds, to: content)
+        let label = controller.emptyLabel.alignmentRect(forFrame: frame)
         check(label.minX >= 14 && label.maxX <= content.bounds.width - 14,
               "Empty message lacks horizontal padding: \(label)")
         check(controller.panel.frame.height <= 160,

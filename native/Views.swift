@@ -18,6 +18,10 @@ final class HistoryPanel: NSPanel {
 
 final class SelectionRow: NSTableRowView {
     var selectionColor = NSColor(calibratedRed: 0.10, green: 0.40, blue: 0.82, alpha: 1)
+    // The custom selection fill stays visible while the search field has focus.
+    override var interiorBackgroundStyle: NSView.BackgroundStyle {
+        isSelected && selectionHighlightStyle != .none ? .emphasized : .normal
+    }
     override func drawSelection(in dirtyRect: NSRect) {
         guard selectionHighlightStyle != .none else { return }
         selectionColor.setFill()

@@ -12,6 +12,80 @@ private final class SettingsTabViewController: NSTabViewController {
     }
 }
 
+private final class SettingsAppearancePreview: NSView {
+    let surface = AppearanceSurface()
+    private let search = NSTextField(labelWithString: "Search…")
+    private let icon = NSImageView()
+    private let selection = NSView()
+    private let title = NSTextField(labelWithString: "A saved clipboard item")
+    private let shortcut = NSTextField(labelWithString: "⌘ 1")
+    private let other = NSTextField(labelWithString: "Text, images and files")
+
+    init() {
+        super.init(frame: .zero)
+        identifier = NSUserInterfaceItemIdentifier("appearancePreview")
+        setAccessibilityLabel("Appearance preview with sample clipboard items")
+        toolTip = "Sample content. Appearance changes apply immediately."
+        surface.identifier = NSUserInterfaceItemIdentifier("appearancePreviewSurface")
+        surface.frame = bounds
+        surface.autoresizingMask = [.width, .height]
+        addSubview(surface)
+        icon.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)
+        let header = NSStackView(views: [icon, search])
+        header.spacing = 6
+        icon.widthAnchor.constraint(equalToConstant: 14).isActive = true
+        icon.heightAnchor.constraint(equalToConstant: 14).isActive = true
+        selection.wantsLayer = true
+        selection.layer?.cornerRadius = 7
+        title.identifier = NSUserInterfaceItemIdentifier("appearancePreviewTitle")
+        other.identifier = NSUserInterfaceItemIdentifier("appearancePreviewBody")
+        for field in [title, shortcut] {
+            field.translatesAutoresizingMaskIntoConstraints = false
+            selection.addSubview(field)
+        }
+        title.lineBreakMode = .byTruncatingTail
+        shortcut.setContentHuggingPriority(.required, for: .horizontal)
+        NSLayoutConstraint.activate([
+            selection.heightAnchor.constraint(equalToConstant: 30),
+            title.leadingAnchor.constraint(equalTo: selection.leadingAnchor, constant: 10),
+            title.trailingAnchor.constraint(lessThanOrEqualTo: shortcut.leadingAnchor, constant: -12),
+            title.centerYAnchor.constraint(equalTo: selection.centerYAnchor),
+            shortcut.trailingAnchor.constraint(equalTo: selection.trailingAnchor, constant: -10),
+            shortcut.centerYAnchor.constraint(equalTo: selection.centerYAnchor)
+        ])
+        let stack = NSStackView(views: [header, selection, other])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 6
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        surface.content.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: surface.content.topAnchor, constant: 10),
+            stack.leadingAnchor.constraint(equalTo: surface.content.leadingAnchor, constant: 12),
+            stack.trailingAnchor.constraint(equalTo: surface.content.trailingAnchor, constant: -12),
+            stack.bottomAnchor.constraint(lessThanOrEqualTo: surface.content.bottomAnchor, constant: -8)
+        ])
+        for view in [header, selection, other] { view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
+        heightAnchor.constraint(equalToConstant: 112).isActive = true
+    }
+    required init?(coder: NSCoder) { nil }
+    func apply(_ settings: AppSettings) {
+        surface.apply(settings)
+        surface.layer?.borderWidth = 1
+        surface.effectiveAppearance.performAsCurrentDrawingAppearance { surface.layer?.borderColor = NSColor.separatorColor.cgColor }
+        search.font = .systemFont(ofSize: CGFloat(settings.fontSize))
+        search.textColor = settings.secondaryTextColor
+        icon.contentTintColor = settings.secondaryTextColor
+        other.font = .systemFont(ofSize: CGFloat(settings.fontSize))
+        other.textColor = settings.bodyColor
+        selection.layer?.backgroundColor = settings.accentColor.cgColor
+        title.font = .systemFont(ofSize: CGFloat(settings.fontSize))
+        shortcut.font = .systemFont(ofSize: CGFloat(settings.fontSize - 1), weight: .medium)
+        title.textColor = settings.accentColor.mnevoContrastingText
+        shortcut.textColor = settings.accentColor.mnevoContrastingText
+    }
+}
+
 private final class ShortcutRecorder: NSButton {
     var shortcut: KeyboardShortcut? { didSet { refreshTitle() } }
     var onShortcut: ((KeyboardShortcut) -> Void)?
@@ -85,14 +159,21 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     var onCompactStorage: (() -> Void)?
     var onClearStorage: (() -> Void)?
     var onRevealStorage: (() -> Void)?
+    var onConfirmReset: (() -> Bool)?
     private var settings: AppSettings
     private let onChange: (AppSettings) -> String?
     private var recorders: [String: ShortcutRecorder] = [:]
+    private var shortcutClearButtons: [String: NSButton] = [:]
     private var checkboxes: [String: NSButton] = [:]
     private var sliders: [String: NSSlider] = [:]
     private var sliderLabels: [String: NSTextField] = [:]
     private var colorWells: [String: NSColorWell] = [:]
-    private var errorLabels: [NSTextField] = []
+    private var errorLabels: [String: NSTextField] = [:]
+    private var pageErrors: [String: String] = [:]
+    private let openShortcutIssue = NSTextField(wrappingLabelWithString: "")
+    private var openShortcutIssueRow: NSView?
+    private let appearancePreview = SettingsAppearancePreview()
+    private let surfaceNote = NSTextField(wrappingLabelWithString: "")
     private let themePopup = NSPopUpButton()
     private let surfacePopup = NSPopUpButton()
     private var launchAtLoginEnabled = false
@@ -107,6 +188,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private let storageStatus = NSTextField(wrappingLabelWithString: "")
     private var storageBusy = false
     private var displayedHistoryLimit: Int?
+    private var displayObserver: NSObjectProtocol?
 
     init(settings: AppSettings, onChange: @escaping (AppSettings) -> String?) {
         self.settings = settings.normalized()
@@ -121,6 +203,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         tabs.transitionOptions = []
         let general = NSTabViewItem(viewController: generalPage())
         general.label = "General"
+        general.identifier = "general"
         general.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: "General")
         let storage = NSTabViewItem(viewController: storagePage())
         storage.label = "Storage"
@@ -128,21 +211,33 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         storage.image = NSImage(systemSymbolName: "internaldrive", accessibilityDescription: "Storage")
         let appearance = NSTabViewItem(viewController: appearancePage())
         appearance.label = "Appearance"
+        appearance.identifier = "appearance"
         appearance.image = NSImage(systemSymbolName: "paintpalette", accessibilityDescription: "Appearance")
         tabs.addTabViewItem(general)
         tabs.addTabViewItem(storage)
         tabs.addTabViewItem(appearance)
         tabs.onSelection = { [weak self] item in
             if item?.identifier as? String == "storage" { self?.onRefreshStorage?() }
+            self?.refreshPageErrors()
+            if item?.identifier as? String == "appearance" { self?.refreshAppearancePreview() }
         }
         window.contentViewController = tabs
+        displayObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main) { [weak self] _ in self?.refresh() }
         window.center()
         refresh()
     }
     required init?(coder: NSCoder) { nil }
+    deinit {
+        if let displayObserver { NSWorkspace.shared.notificationCenter.removeObserver(displayObserver) }
+    }
     func update(_ settings: AppSettings) {
         self.settings = settings.normalized()
         refresh()
+    }
+    func updateOpenShortcutIssue(_ error: String?) {
+        openShortcutIssue.stringValue = error ?? ""
+        openShortcutIssue.toolTip = error
+        refreshPageErrors()
     }
     var isStorageTabSelected: Bool {
         guard let tabs = window?.contentViewController as? NSTabViewController,
@@ -191,6 +286,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     }
     func windowWillClose(_ notification: Notification) {
         recorders.values.forEach { $0.stopRecording() }
+        colorWells.values.forEach { $0.deactivate() }
         onClose?()
     }
     func windowDidResignKey(_ notification: Notification) { recorders.values.forEach { $0.stopRecording() } }
@@ -223,7 +319,34 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         view.boxType = .separator
         return view
     }
-    private func page(_ content: [NSView], spacing: CGFloat = 15) -> NSViewController {
+    private var selectedPageKey: String {
+        guard let tabs = window?.contentViewController as? NSTabViewController,
+              tabs.tabViewItems.indices.contains(tabs.selectedTabViewItemIndex) else { return "general" }
+        return tabs.tabViewItems[tabs.selectedTabViewItemIndex].identifier as? String ?? "general"
+    }
+    private func showPageError(_ message: String?, on page: String? = nil) {
+        pageErrors[page ?? selectedPageKey] = message
+        refreshPageErrors()
+    }
+    private func refreshPageErrors() {
+        for (key, field) in errorLabels {
+            field.stringValue = pageErrors[key] ?? ""
+            field.toolTip = pageErrors[key]
+            field.isHidden = key != selectedPageKey || field.stringValue.isEmpty
+        }
+        let hideShortcutIssue = openShortcutIssue.stringValue.isEmpty || pageErrors["general"] != nil
+        openShortcutIssue.isHidden = hideShortcutIssue
+        openShortcutIssueRow?.isHidden = hideShortcutIssue
+    }
+    private func group(_ content: [NSView], spacing: CGFloat = 8) -> NSStackView {
+        let stack = NSStackView(views: content)
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = spacing
+        for view in content { view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
+        return stack
+    }
+    private func page(_ content: [NSView], key: String, spacing: CGFloat = 15) -> NSViewController {
         let controller = NSViewController()
         let root = NSView(frame: NSRect(x: 0, y: 0, width: 620, height: 600))
         controller.view = root
@@ -240,8 +363,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         stack.spacing = spacing
         stack.translatesAutoresizingMaskIntoConstraints = false
         document.addSubview(stack)
-        let reset = NSButton(title: "Reset Defaults", target: self, action: #selector(resetDefaults))
+        let reset = NSButton(title: "Reset All Settings…", target: self, action: #selector(resetDefaults))
         reset.bezelStyle = .rounded
+        reset.identifier = NSUserInterfaceItemIdentifier("resetAllSettings")
+        reset.toolTip = "Restore all Mnevo preferences. Saved history and Launch at login are kept."
         reset.setContentHuggingPriority(.required, for: .horizontal)
         resetButtons.append(reset)
         let error = label("", secondary: true)
@@ -251,7 +376,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         error.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         error.isHidden = true
         error.identifier = NSUserInterfaceItemIdentifier("settingsError")
-        errorLabels.append(error)
+        errorLabels[key] = error
         for view in [scroll, reset, error] { view.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(view) }
         let preferredDocumentHeight = document.heightAnchor.constraint(equalTo: scroll.contentView.heightAnchor)
         preferredDocumentHeight.priority = .defaultLow
@@ -282,6 +407,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         let recorder = ShortcutRecorder(shortcut: value, name: title)
         recorder.onShortcut = { [weak self] shortcut in self?.changeShortcut(key, to: shortcut) }
         recorder.onRecording = { [weak self] active in self?.onRecordingChanged?(active) }
+        if key == "open" { recorder.toolTip = "Open history, choose an item to copy, then paste with ⌘V. Click to change this shortcut." }
+        else if key == "preview" { recorder.toolTip = "Select a history row, then use this shortcut to preview. Click to change it." }
+        else { recorder.toolTip = "Delete the selected history item. Click to change this shortcut." }
         recorders[key] = recorder
         let clear = NSButton(image: NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: "Clear \(title) shortcut") ?? NSImage(), target: self, action: #selector(clearShortcut(_:)))
         clear.identifier = NSUserInterfaceItemIdentifier(key)
@@ -289,6 +417,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         clear.toolTip = "Disable \(title.lowercased()) shortcut"
         clear.setAccessibilityLabel("Clear \(title) shortcut")
         clear.widthAnchor.constraint(equalToConstant: 24).isActive = true
+        shortcutClearButtons[key] = clear
         let group = NSStackView(views: [recorder, clear])
         group.spacing = 8
         recorder.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -324,34 +453,56 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         login.allowsMixedState = true
         let status = label("", secondary: true)
         status.identifier = NSUserInterfaceItemIdentifier("loginItemStatus")
+        status.maximumNumberOfLines = 2
         status.isHidden = true
         loginStatus = status
-        let loginItems = NSButton(title: "Login Items Settings…", target: self, action: #selector(openLoginItemsSettings))
+        let loginItems = NSButton(title: "Open Login Items Settings…", target: self, action: #selector(openLoginItemsSettings))
         loginItems.bezelStyle = .rounded
         loginItems.identifier = NSUserInterfaceItemIdentifier("loginItemsSettings")
+        loginItems.toolTip = "Approve Mnevo in macOS Login Items."
         loginItems.setContentHuggingPriority(.required, for: .horizontal)
         loginItemsButton = loginItems
         let loginItemsGroup = NSStackView(views: [loginItems, NSView()])
+        loginItemsGroup.identifier = NSUserInterfaceItemIdentifier("loginItemsAction")
+        loginItemsGroup.isHidden = true
+        openShortcutIssue.identifier = NSUserInterfaceItemIdentifier("openShortcutIssue")
+        openShortcutIssue.font = .systemFont(ofSize: 12)
+        openShortcutIssue.textColor = .systemRed
+        openShortcutIssue.maximumNumberOfLines = 2
+        let issueRow = row("", openShortcutIssue)
+        issueRow.isHidden = true
+        openShortcutIssueRow = issueRow
+        let icon = checkbox("Show menu-bar icon", key: "showMenuBarIcon")
+        icon.toolTip = "Hide the icon without quitting. Reopen Mnevo from Finder to reach Settings."
+        let hover = checkbox("Preview after a pause", key: "hoverPreview")
+        hover.toolTip = "Hold the pointer still over a history item to open its preview."
         return page([
-            heading("Startup"),
-            row("", checkbox("Show icon in menu bar", key: "showMenuBarIcon")),
-            row("", checkbox("Open history when Mnevo starts", key: "openHistoryOnLaunch")),
-            row("", login),
-            status,
-            row("", loginItemsGroup),
-            label("When the icon is hidden, use your Open history shortcut or reopen Mnevo from Finder to open Settings.", secondary: true),
+            group([
+                heading("Startup"),
+                icon,
+                checkbox("Open history at startup", key: "openHistoryOnLaunch"),
+                login,
+                status,
+                loginItemsGroup,
+                label("Icon hidden? Reopen Mnevo from Finder for Settings.", secondary: true)
+            ]),
             separator(),
-            heading("Keyboard shortcuts"),
-            label("Click a shortcut, then press the keys you want. Escape cancels; the clear button disables that shortcut.", secondary: true),
-            shortcutRow("Open history", key: "open", value: settings.openShortcut),
-            shortcutRow("Preview", key: "preview", value: settings.previewShortcut),
-            shortcutRow("Delete", key: "delete", value: settings.deleteShortcut),
+            group([
+                heading("Shortcuts"),
+                label("Click a shortcut, then press new keys. Escape cancels.", secondary: true),
+                shortcutRow("Open history", key: "open", value: settings.openShortcut),
+                issueRow,
+                shortcutRow("Preview", key: "preview", value: settings.previewShortcut),
+                shortcutRow("Delete", key: "delete", value: settings.deleteShortcut)
+            ]),
             separator(),
-            heading("Hover preview"),
-            row("", checkbox("Show a preview when the pointer stays still", key: "hoverPreview")),
-            slider("hoverDelay", minimum: 1, maximum: 5, step: 0.5, title: "Delay"),
-            label("Moving the pointer restarts the delay. The keyboard preview shortcut opens it immediately. Return, Escape, arrow keys and ⌘1–9 remain available for navigation.", secondary: true)
-        ])
+            group([
+                heading("Hover preview"),
+                hover,
+                slider("hoverDelay", minimum: 1, maximum: 5, step: 0.5, title: "Delay"),
+                label("Moving the pointer restarts the delay.", secondary: true)
+            ])
+        ], key: "general", spacing: 12)
     }
     private func appearancePage() -> NSViewController {
         themePopup.addItems(withTitles: ["System", "Light", "Dark"])
@@ -360,7 +511,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         surfacePopup.addItems(withTitles: ["Solid", "Frosted", "Liquid Glass"])
         surfacePopup.identifier = NSUserInterfaceItemIdentifier("surface")
         surfacePopup.target = self; surfacePopup.action = #selector(pickSurface(_:))
-        let custom = checkbox("Use custom color", key: "useCustomBackground")
+        surfacePopup.toolTip = "Liquid Glass uses macOS 26 or later; earlier versions use Frosted. Reduce Transparency uses Solid."
+        let custom = checkbox("Custom color", key: "useCustomBackground")
+        custom.toolTip = "Use a custom background for Solid or a tint for Frosted and Liquid Glass."
         let background = NSColorWell()
         background.identifier = NSUserInterfaceItemIdentifier("backgroundHex")
         background.target = self; background.action = #selector(pickColor(_:))
@@ -376,21 +529,47 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         colorWells["accentHex"] = accent
         let accentGroup = NSStackView(views: [accent, NSView()])
         accent.widthAnchor.constraint(equalToConstant: 48).isActive = true
-        let glassNote: String
-        if #available(macOS 26, *) { glassNote = "Liquid Glass uses the native macOS material. Reduce Transparency is respected." }
-        else { glassNote = "Liquid Glass requires macOS 26. Earlier versions use Frosted. Reduce Transparency is respected." }
+        surfaceNote.identifier = NSUserInterfaceItemIdentifier("surfaceNote")
+        surfaceNote.font = .systemFont(ofSize: 12)
+        surfaceNote.textColor = .secondaryLabelColor
+        surfaceNote.isHidden = true
         return page([
-            row("Theme:", themePopup),
-            row("Surface:", surfacePopup),
-            label(glassNote, secondary: true),
-            row("Background:", backgroundGroup),
-            row("Selection:", accentGroup),
-            slider("opacity", minimum: 0.65, maximum: 1, step: 0.05, title: "Opacity"),
-            slider("cornerRadius", minimum: 0, maximum: 24, step: 1, title: "Corner radius"),
-            slider("popupWidth", minimum: 420, maximum: 720, step: 20, title: "Popup width"),
-            slider("fontSize", minimum: 12, maximum: 18, step: 1, title: "Text size"),
-            row("", checkbox("Show image thumbnails", key: "showThumbnails"))
-        ])
+            group([heading("Preview"), appearancePreview]),
+            separator(),
+            group([
+                heading("Theme and surface"),
+                row("Theme:", themePopup),
+                row("Surface:", surfacePopup),
+                surfaceNote
+            ]),
+            separator(),
+            group([
+                heading("Colors"),
+                row("Background:", backgroundGroup),
+                row("Selection:", accentGroup),
+                slider("opacity", minimum: 0.65, maximum: 1, step: 0.05, title: "Opacity")
+            ]),
+            separator(),
+            group([
+                heading("Layout"),
+                slider("cornerRadius", minimum: 0, maximum: 24, step: 1, title: "Corner radius"),
+                slider("popupWidth", minimum: 420, maximum: 720, step: 20, title: "Popup width"),
+                slider("fontSize", minimum: 12, maximum: 18, step: 1, title: "Text size"),
+                checkbox("Show image thumbnails", key: "showThumbnails")
+            ])
+        ], key: "appearance", spacing: 12)
+    }
+    private func refreshAppearancePreview() {
+        appearancePreview.apply(settings)
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency {
+            surfaceNote.stringValue = "Reduce Transparency is on. Using a solid surface."
+        } else if settings.surface == .liquidGlass {
+            if #available(macOS 26, *) { surfaceNote.stringValue = "" }
+            else { surfaceNote.stringValue = "Liquid Glass uses Frosted on this macOS version." }
+        } else {
+            surfaceNote.stringValue = ""
+        }
+        surfaceNote.isHidden = surfaceNote.stringValue.isEmpty
     }
     private func storagePage() -> NSViewController {
         func value(_ key: String) -> NSTextField {
@@ -407,14 +586,6 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             button.setContentHuggingPriority(.required, for: .horizontal)
             storageControls.append(button)
             return button
-        }
-        func group(_ views: [NSView], spacing: CGFloat = 8) -> NSStackView {
-            let stack = NSStackView(views: views)
-            stack.orientation = .vertical
-            stack.alignment = .leading
-            stack.spacing = spacing
-            for view in views { view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
-            return stack
         }
         func metric(_ title: String, key: String) -> NSView {
             let field = value(key)
@@ -486,7 +657,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
                 action(clear, note: "Deletes all saved items.")
             ]),
             storageStatus
-        ], spacing: 12)
+        ], key: "storage", spacing: 12)
     }
     @objc private func applyHistoryLimit() {
         guard !storageBusy else { return }
@@ -502,15 +673,18 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     @objc private func revealStorage() { onRevealStorage?() }
     @objc private func compactStorage() { onCompactStorage?() }
     @objc private func clearStorage() { onClearStorage?() }
-    private func apply(_ candidate: AppSettings) {
+    @discardableResult private func apply(_ candidate: AppSettings) -> Bool {
         let normalized = candidate.normalized()
         if let error = normalized.validationError() ?? onChange(normalized) {
-            errorLabels.forEach { $0.stringValue = error; $0.isHidden = false }
+            showPageError(error)
+            refresh()
+            return false
         } else {
             settings = normalized
-            errorLabels.forEach { $0.stringValue = ""; $0.isHidden = true }
+            showPageError(nil)
         }
         refresh()
+        return true
     }
     private func refresh() {
         if displayedHistoryLimit != settings.historyLimit {
@@ -520,6 +694,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         recorders["open"]?.shortcut = settings.openShortcut
         recorders["preview"]?.shortcut = settings.previewShortcut
         recorders["delete"]?.shortcut = settings.deleteShortcut
+        for (key, value) in [("open", settings.openShortcut), ("preview", settings.previewShortcut), ("delete", settings.deleteShortcut)] {
+            shortcutClearButtons[key]?.isEnabled = value != nil
+        }
         checkboxes["hoverPreview"]?.state = settings.hoverPreview ? .on : .off
         checkboxes["useCustomBackground"]?.state = settings.useCustomBackground ? .on : .off
         checkboxes["showThumbnails"]?.state = settings.showThumbnails ? .on : .off
@@ -527,7 +704,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         checkboxes["openHistoryOnLaunch"]?.state = settings.openHistoryOnLaunch ? .on : .off
         checkboxes["launchAtLogin"]?.state = launchAtLoginNeedsApproval ? .mixed : (launchAtLoginEnabled ? .on : .off)
         checkboxes["launchAtLogin"]?.isEnabled = launchAtLoginCanChange
+        loginStatus?.isHidden = (loginStatus?.stringValue.isEmpty ?? true) || (launchAtLoginCanChange && !launchAtLoginNeedsApproval)
+        checkboxes["launchAtLogin"]?.toolTip = loginStatus?.stringValue
         loginItemsButton?.isEnabled = launchAtLoginCanChange && onOpenLoginItemsSettings != nil
+        loginItemsButton?.superview?.isHidden = !launchAtLoginNeedsApproval
         themePopup.selectItem(at: AppTheme.allCases.firstIndex(of: settings.theme) ?? 0)
         surfacePopup.selectItem(at: SurfaceStyle.allCases.firstIndex(of: settings.surface) ?? 0)
         for (key, value) in [("opacity", settings.opacity), ("cornerRadius", settings.cornerRadius), ("popupWidth", settings.popupWidth), ("fontSize", settings.fontSize), ("hoverDelay", settings.hoverDelay)] { sliders[key]?.doubleValue = value }
@@ -545,6 +725,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         case .light: window?.appearance = NSAppearance(named: .aqua)
         case .dark: window?.appearance = NSAppearance(named: .darkAqua)
         }
+        refreshPageErrors()
+        if selectedPageKey == "appearance" { refreshAppearancePreview() }
     }
     private func changeShortcut(_ key: String, to value: KeyboardShortcut?) {
         var candidate = settings
@@ -562,9 +744,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             // Use the supplied system state instead of the checkbox's mixed-state cycle.
             let enabled = !(launchAtLoginEnabled || launchAtLoginNeedsApproval)
             if let error = onLaunchAtLoginChange?(enabled) {
-                errorLabels.forEach { $0.stringValue = error; $0.isHidden = false }
+                showPageError(error, on: "general")
             } else {
-                errorLabels.forEach { $0.stringValue = ""; $0.isHidden = true }
+                showPageError(nil, on: "general")
             }
             refresh()
             return
@@ -614,8 +796,20 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     @objc private func resetDefaults() {
         guard !storageBusy else { return }
         recorders.values.forEach { $0.stopRecording() }
+        guard onConfirmReset?() ?? confirmReset() else { return }
         displayedHistoryLimit = nil
-        apply(AppSettings())
+        if apply(AppSettings()) {
+            pageErrors.removeAll()
+            refreshPageErrors()
+        }
+    }
+    private func confirmReset() -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "Reset all settings?"
+        alert.informativeText = "Shortcuts, appearance, startup preferences and the history limit will return to defaults.\n\nSaved history and Launch at login are unchanged."
+        alert.addButton(withTitle: "Reset Settings")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
     }
 }
 

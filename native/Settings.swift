@@ -134,8 +134,8 @@ struct AppSettings: Codable, Equatable {
             guard let shortcut = optional?.normalized else { continue }
             if shortcut.keyCode > 127 { return "\(name) uses an unsupported key. Record a new shortcut." }
             let flags = NSEvent.ModifierFlags(rawValue: shortcut.modifiers)
-            if flags.contains(.command) && [UInt16(12),43,18,19,20,21,23,22,26,28,25].contains(shortcut.keyCode) {
-                return "⌘Q, ⌘, and ⌘1–9 are reserved. Choose another shortcut."
+            if flags.contains(.command) && [UInt16(12),13,43,18,19,20,21,23,22,26,28,25].contains(shortcut.keyCode) {
+                return "⌘Q, ⌘W, ⌘, and ⌘1–9 are reserved. Choose another shortcut."
             }
             if name != "Open history" && [UInt16(36),76,53,48,123,124,125,126].contains(shortcut.keyCode) {
                 return "Return, Escape, Tab and arrow keys stay available for navigation. Choose another shortcut."

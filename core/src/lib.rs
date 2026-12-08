@@ -11,6 +11,7 @@ pub type Result<T> = std::result::Result<T, Box<dyn Error>>;
 pub const MAX_REPRESENTATION: usize = 64 * 1024 * 1024;
 const MAX_CAPTURE: usize = 128 * 1024 * 1024;
 const INCREMENTAL_BLOB_THRESHOLD: usize = 1024 * 1024;
+const PAGE_SIZE: usize = 50;
 #[derive(Debug, Serialize)]
 pub struct Entry {
     pub id: i64,
@@ -19,6 +20,11 @@ pub struct Entry {
     pub raw_bytes: i64,
     pub stored_bytes: i64,
     pub has_thumbnail: bool,
+}
+#[derive(Debug, Serialize)]
+pub struct Page {
+    pub entries: Vec<Entry>,
+    pub has_more: bool,
 }
 #[derive(Serialize)]
 pub struct Representation {
@@ -237,6 +243,15 @@ impl Store {
         Ok(())
     }
     pub fn list(&self, query: &str, before: i64) -> Result<Vec<Entry>> {
+        self.list_limited(query, before, PAGE_SIZE)
+    }
+    pub fn list_page(&self, query: &str, before: i64) -> Result<Page> {
+        let mut entries = self.list_limited(query, before, PAGE_SIZE + 1)?;
+        let has_more = entries.len() > PAGE_SIZE;
+        entries.truncate(PAGE_SIZE);
+        Ok(Page { entries, has_more })
+    }
+    fn list_limited(&self, query: &str, before: i64, limit: usize) -> Result<Vec<Entry>> {
         let before = if before <= 0 { i64::MAX } else { before };
         let query = query.trim();
         if query.len() > 1024 {
@@ -244,9 +259,9 @@ impl Store {
         }
         let base = "SELECT id,title,kind,raw_bytes,stored_bytes,EXISTS(SELECT 1 FROM thumbnails WHERE clip_id=clips.id) FROM clips WHERE id < ?1";
         let sql = if query.is_empty() {
-            format!("{base} ORDER BY id DESC LIMIT 50")
+            format!("{base} ORDER BY id DESC LIMIT {limit}")
         } else {
-            format!("{base} AND id IN (SELECT clip_id FROM reps WHERE id IN (SELECT rowid FROM search WHERE search MATCH ?2)) ORDER BY id DESC LIMIT 50")
+            format!("{base} AND id IN (SELECT clip_id FROM reps WHERE id IN (SELECT rowid FROM search WHERE search MATCH ?2)) ORDER BY id DESC LIMIT {limit}")
         };
         let mut stmt = self.db.prepare(&sql)?;
         let map = |r: &rusqlite::Row<'_>| {
@@ -679,6 +694,91 @@ mod tests {
         let next = s.list("", first.last().unwrap().id).unwrap();
         assert_eq!(next.len(), 50);
         assert!(!next.iter().any(|e| first.iter().any(|f| f.id == e.id)));
+    }
+    #[test]
+    fn paging_reports_exact_boundaries_without_skipping_or_repeating_entries() {
+        for count in [0, 49, 50, 51, 100, 101] {
+            let mut s = store();
+            let mut expected = (0..count)
+                .map(|index| {
+                    insert(
+                        &mut s,
+                        &format!("Item {index}"),
+                        format!("body {index}").as_bytes(),
+                    )
+                })
+                .collect::<Vec<_>>();
+            expected.reverse();
+            let mut before = 0;
+            let mut seen = Vec::new();
+            loop {
+                let remaining = count - seen.len();
+                let page = s.list_page("", before).unwrap();
+                let ids = page
+                    .entries
+                    .iter()
+                    .map(|entry| entry.id)
+                    .collect::<Vec<_>>();
+                assert_eq!(ids.len(), remaining.min(50), "history count {count}");
+                assert_eq!(page.has_more, remaining > 50, "history count {count}");
+                assert_eq!(
+                    s.list("", before)
+                        .unwrap()
+                        .iter()
+                        .map(|entry| entry.id)
+                        .collect::<Vec<_>>(),
+                    ids,
+                    "legacy list changed for history count {count}"
+                );
+                seen.extend(ids);
+                if !page.has_more {
+                    if let Some(last) = page.entries.last() {
+                        let end = s.list_page("", last.id).unwrap();
+                        assert!(end.entries.is_empty() && !end.has_more);
+                    }
+                    break;
+                }
+                before = page.entries.last().unwrap().id;
+            }
+            assert_eq!(seen, expected, "history count {count}");
+        }
+    }
+    #[test]
+    fn paging_lookahead_counts_filtered_matches_instead_of_interleaved_rows() {
+        let mut s = store();
+        let mut expected = Vec::new();
+        for index in 0..153 {
+            let matches = index % 3 == 0;
+            let text = if matches {
+                format!("orchard marker {index}")
+            } else {
+                format!("other content {index}")
+            };
+            let id = insert(&mut s, &format!("Item {index}"), text.as_bytes());
+            if matches {
+                expected.push(id);
+            }
+        }
+        expected.reverse();
+        let first = s.list_page("marker orchard", 0).unwrap();
+        assert_eq!(first.entries.len(), 50);
+        assert!(first.has_more);
+        let last = s
+            .list_page("marker orchard", first.entries.last().unwrap().id)
+            .unwrap();
+        assert_eq!(last.entries.len(), 1);
+        assert!(!last.has_more);
+        let seen = first
+            .entries
+            .iter()
+            .chain(&last.entries)
+            .map(|entry| entry.id)
+            .collect::<Vec<_>>();
+        assert_eq!(seen, expected);
+        for query in ["missing", "---"] {
+            let empty = s.list_page(query, 0).unwrap();
+            assert!(empty.entries.is_empty() && !empty.has_more);
+        }
     }
     #[test]
     fn duplicate_capture_moves_existing_content_to_front() {

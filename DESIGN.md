@@ -40,7 +40,7 @@ spacing:
   preview-inset: "16px"
   settings-top-inset: "24px"
   settings-side-inset: "26px"
-  settings-group-gap: "15px"
+  settings-group-gap: "12px"
 components:
   history-panel:
     backgroundColor: "{colors.history-surface}"
@@ -58,7 +58,7 @@ components:
     height: "64px"
   search:
     typography: "{typography.body}"
-  clear-all:
+  clear-history:
     typography: "{typography.label}"
   more:
     width: "24px"
@@ -81,7 +81,7 @@ components:
 
 Mnevo is a task-focused native macOS utility. Its pinned visual reference is a minimal Maccy-like dark popup: search above one history list, a clear blue selection, visible keyboard shortcuts, and a quiet footer. The content supplies the visual interest.
 
-The popup supports quick scanning and copying. Larger content appears in one adjacent preview only when requested, keeping the history compact and memory use bounded. A separate native Settings window adjusts shortcuts, preview behavior, storage, and appearance while preserving the compact dark Solid default. General and Appearance changes apply immediately and persist between launches; history limits use Apply. This document captures the implemented native interface; the Swift sources are authoritative for AppKit rendering and behavior.
+The popup supports quick scanning and copying. Selecting a saved item copies it; the user then pastes with ⌘V in the destination app. Larger content appears in one adjacent preview only when requested, keeping the history compact and memory use bounded. A separate native Settings window adjusts shortcuts, preview behavior, storage, and appearance while preserving the compact dark Solid default. General and Appearance changes apply immediately and persist between launches; history limits use Apply. A Quick Guide explains the workflow separately from static About information. This document captures the implemented native interface; the Swift sources are authoritative for AppKit rendering and behavior.
 
 **Key Characteristics:**
 - Compact dark native popup with a single history list.
@@ -115,7 +115,7 @@ All interface text uses native system fonts through `NSFont`. The frontmatter's 
 - **Body:** regular search text, row titles, and selectable preview text. Text size is configurable from 12 to 18 points in 1-point steps, defaulting to the frontmatter value.
 - **Shortcut:** medium-weight, right-aligned row shortcuts, one point smaller than the configured body size.
 - **Empty:** regular centered empty or no-results message.
-- **Label:** regular Clear all action and preview metadata.
+- **Label:** regular Clear History… action and preview metadata.
 - **Hint:** smaller secondary footer status.
 
 Row titles truncate in the middle so path and URL endings remain useful. Footer messages truncate at the end. Preview metadata wraps to at most three lines. Settings uses native 13-point labels and semibold section headings, 12-point secondary help text, and monospaced digits for slider values. Storage uses 24-point medium monospaced digits for its primary metrics and 13-point monospaced digits for compression values.
@@ -124,17 +124,17 @@ Row titles truncate in the middle so path and URL endings remain useful. Footer 
 
 Measurements in the native implementation are logical points; the frontmatter uses portable pixel strings for the same numeric values.
 
-The history panel defaults to the frontmatter width. Settings adjusts it from 420 to 720 points in 20-point steps. It is borderless and resizable, with a declared minimum size of 420 × 148 points. Empty history and no-results states request a compact 148-point height. Populated results request a height equal to 90 points plus the row heights, with a 220-point floor. Both use a ceiling of the smaller of 640 points or the visible screen height minus 60 points. AppKit also applies the panel's size constraints. Resizing preserves the top edge.
+The history panel defaults to the frontmatter width. Settings adjusts it from 420 to 720 points in 20-point steps. It is borderless and resizable, with a declared minimum size of 420 × 148 points. Empty history, no-results, and load-error states request a compact 148-point height. Populated results request a height equal to 90 points plus the row heights, with a 148-point floor. Both use a ceiling of the smaller of 640 points or the visible screen height minus 60 points. AppKit also applies the panel's size constraints. Resizing preserves the top edge.
 
-The header is 28 points high, placed 10 points below the top, with a 14-point leading inset and 12-point trailing inset. It contains only the expanding search field and 24-point More control, separated by a 10-point gap. The list spans the popup width and starts 8 points below the header. It uses an overlay scrollbar that hides when unnecessary, with no table header or visible scroll border. The scroll area has a 56-point minimum height. The empty message is a sibling overlay outside the scroll view, centered vertically in the list region, with 14-point horizontal padding and centered text.
+The header is 28 points high, placed 10 points below the top, with a 14-point leading inset and 12-point trailing inset. It contains only the expanding search field and 24-point More control, separated by a 10-point gap. The list spans the popup width and starts 8 points below the header. It uses an overlay scrollbar that hides when unnecessary, with no table header or visible scroll border. The scroll area has a 56-point minimum height. A sibling stack outside the scroll view centers the empty/error message and optional recovery button in the list region, with 14-point horizontal padding, centered text, and an 8-point gap.
 
 Text rows are 30 points tall. With Show image thumbnails enabled, image rows are 64 points tall and contain a proportionally downscaled thumbnail in a 150 × 52-point frame. Disabling thumbnails presents their titles at the text-row height. Titles and thumbnails begin 12 points from the row edge; the shortcut column is 44 points wide, inset 12 points from the right. Selection is inset 4 points horizontally and 1 point vertically.
 
-The footer is 22 points high, with 14-point horizontal insets and a 9-point bottom inset. A native separator sits above it; Clear all is on the left and the flexible status is right-aligned.
+The footer is 22 points high, with 14-point horizontal insets, a 9-point bottom inset, and 10-point gaps. A native separator sits above it; Clear History… is on the left and the flexible status is right-aligned. Newest and Older appear between them when paging is available or the user is on an older page.
 
 The preview is 400 points wide with a 480-point minimum height to retain a vertical shape. Image previews fit the downscaled image and metadata; text previews match the parent history popup height when taller. Dimensions are capped to the visible screen minus 16 points. The preview aligns to the parent's top edge where space permits. It opens 8 points to the left of history, moves to the right when the left side does not fit, and clamps to the screen with an 8-point margin. Content has 16-point top and horizontal insets. An 8-point gap separates it from the separator; metadata has 8-point top and bottom insets and takes only the height its text needs, up to three lines. Images align to the top and scale proportionally down to fit the content area; their natural size cannot enlarge the window. This is a desktop window layout, with no web or mobile breakpoints.
 
-Settings is a separate titled window with General, Storage, and Appearance toolbar tabs. Its nominal content size is 620 × 600 points. Each page scrolls vertically when needed. A flipped document stays at least as tall as the scroll viewport, with the content stack anchored 24 points below its top and inset 26 points horizontally; extra room stays below the content. General and Appearance have 15-point gaps and align a 132-point label column with a 330-point control column across a 16-point gap. Storage uses 12-point gaps between groups, with compact rows inside them. A compact, intrinsic-width Reset Defaults button stays at the bottom left, outside the scroll area, with validation errors alongside it.
+Settings is a separate titled window with General, Storage, and Appearance toolbar tabs. Its nominal content size is 620 × 600 points. Each page scrolls vertically when needed. A flipped document stays at least as tall as the scroll viewport, with the content stack anchored 24 points below its top and inset 26 points horizontally; extra room stays below the content. All three pages use 12-point gaps between groups, with compact rows inside them. General and Appearance align a 132-point label column with a 330-point control column across a 16-point gap where a label/control row is needed. A compact, intrinsic-width Reset All Settings… button stays at the bottom left, outside the scroll area. Validation errors appear only on the page that caused them.
 
 ## Elevation & Depth
 
@@ -152,23 +152,31 @@ Both panels default to gently curved corners using the panel radius token. Setti
 
 The global Open shortcut anchors the popup’s top-left corner at the pointer in AppKit global coordinates, choosing the screen under that pointer. The frame is clamped to the screen’s visible area with an 8-point margin. The first asynchronous result reuses that captured pointer anchor after sizing; later content changes preserve the top edge and clamp again to keep history on-screen.
 
-The menu-bar icon opens history on a left click. Right-click or Control-click opens a native context menu with Open History, Settings, Pause/Resume Recording, Storage Info, Clear History, About, and Quit. Opening the menu dismisses history and its preview. Clear History keeps the existing confirmation dialog; the recording title follows the current state in both menus.
+The menu-bar icon opens history on a left click. Right-click or Control-click opens a native context menu with Open History, Settings, Pause/Resume Recording, Storage Info, Clear History…, Quick Guide…, About, and Quit. Opening the menu dismisses history and its preview. Clear History… opens a confirmation dialog; the recording title follows the current state in both menus. Paused recording uses a pause-circle menu-bar symbol and a tooltip directing the user to resume.
 
-Search is an `NSSearchField` with the placeholder “Search…” and the accessibility label “Search clipboard history.” It receives focus when history opens. Its native focus ring is disabled. Typing resets pagination and starts a 120-millisecond debounced search. Down Arrow moves focus to the first row; Return copies the selected result; Escape closes history.
+Search is an `NSSearchField` with the placeholder “Search…” and the accessibility label “Search clipboard history.” It receives focus and selects its existing text when history opens, so typing replaces the previous query. Its native focus ring is disabled. Typing and the native clear action reset pagination and start a 120-millisecond debounced search. Standard Edit menu actions, including ⌘A, remain available. Down Arrow moves focus to the first row; Return copies the selected result; Escape closes history.
 
-The borderless More control uses the `ellipsis.circle` SF Symbol with the accessible name and tooltip “More options.” Its native menu contains Settings, newest and older page actions, delete, preview, pause/resume recording, storage information, About, and Quit. These actions are not a second navigation column.
+The borderless More control uses the `ellipsis.circle` SF Symbol with the accessible name and tooltip “More options.” Its native menu contains Settings, newest and older page actions, delete, preview, pause/resume recording, storage information, Quick Guide…, About, and Quit. These actions are not a second navigation column. The standard Window → Close Window action uses ⌘W; closing a preview returns focus to history. An active confirmation remains in front when another app window is requested.
 
-About uses the native macOS About panel with the bundled Mnevo icon centered above the app name, bundle version and build number, a brief description, and a clickable `kxrxh/mnevo` GitHub link. This is static app information; shortcut instructions stay in Settings. It dismisses history and its preview before opening and centers the window on screen.
+About uses the native macOS About panel with the bundled Mnevo icon centered above the app name, bundle version and build number, a brief description, and a clickable `kxrxh/mnevo` GitHub link. This is static app information; usage instructions stay in the Quick Guide and Settings. It dismisses history and its preview before opening and centers the window on screen.
+
+### Quick Guide
+
+Quick Guide… opens a separate 520 × 540-point native titled window from More, the menu-bar context menu, or Help. “Using Mnevo” leads five compact rows with monochrome SF Symbols, short instructions, and right-aligned keyboard shortcuts: copy as usual, open and find, copy a saved item, preview, and change settings. The instructions use the configured shortcuts, current hover delay, and recording state. They explain that file references point to the original files and that choosing an item copies it before the user pastes with ⌘V. Open Settings… provides a direct next action. Escape or ⌘W closes the guide; closing releases its controller. Opening the guide hides history and its preview.
 
 ### History rows
 
-The single list selects its first result after loading. Pointer movement over a valid row selects that row. Text rows show a single title or the entry kind when the title is empty. Image rows substitute the thumbnail for the title, with a native photo symbol while the thumbnail is loading. Row accessibility labels include kind and title; the tooltip carries the full title.
+The single list selects its first result after loading and shows at most 50 items per page. The query checks for one extra item to determine whether Older is available without displaying an empty extra page at an exact page boundary. Pointer movement over a valid row selects that row. Text rows show a single title or the entry kind when the title is empty. Image rows substitute the thumbnail for the title, with a native photo symbol while the thumbnail is loading. Row accessibility labels include kind and title; the tooltip carries the full title.
 
 A row click or Return copies the selected item, closes history, and returns to the previous application. The user then pastes with ⌘V. ⌘1–9 directly copies the matching visible row; the right-hand labels show “⌘ 1” through “⌘ 9”. Delete removes the selected entry by default; Settings can change or disable that shortcut. Local shortcut handling preserves ordinary search editing.
 
 ### Footer and states
 
-Clear all is a borderless text action. It opens a native confirmation alert before deleting saved history. The ordinary status is “Return to copy · ⌘V to paste.” The same area reports searching, copying, shortcut problems, or storage errors. Empty history says “Copy something to start your history.” An empty filtered result says “No matching items.”
+Clear History… is a borderless text action that opens a native confirmation alert before deleting saved history. It is disabled for known-empty history and while copying or maintaining storage. Newest returns to the first page; Older advances only when another page exists. Both stay visible on an older page, with unavailable directions disabled, and are disabled while results are loading, copying, or storage is being updated. Selection actions are also disabled until a valid selection is ready.
+
+The ordinary status is “Return to copy · ⌘V to paste.” The same area reports searching, copying, paused recording, an unavailable Open shortcut, and failed saves or copies. Empty history says “Copy text, an image or a file to start.” Paused empty history says “Recording is paused.” An empty filtered result says “No matching items.” If an older page becomes empty after history changes, “No older items.” and “Use Newest to go back” keep the recovery route visible.
+
+A load error shows “Couldn’t load history.” with Try Again; the error detail is available in the footer tooltip. A query over 1,024 UTF-8 bytes shows “Search is too long.” with Clear Search and a shorter-search hint. Recovery keeps the same compact empty-state geometry. Dismissing history cancels a pending copy request so a delayed search cannot copy after the popup closes.
 
 ### Adjacent preview
 
@@ -182,19 +190,27 @@ Thumbnail data is generated with a maximum dimension of 256 pixels and accepted 
 
 Settings opens from More, the application menu, or ⌘,. Closing it releases its controller and controls. Reopening uses saved settings and discards an unapplied history-limit draft; an active storage operation keeps the recreated controls disabled until completion. Opening it hides history and its preview so the floating panels do not cover the controls. General, Storage, and Appearance are native `NSTabViewController` toolbar tabs with gear, internal-drive, and palette symbols; controls, focus, separators, and the selected-tab treatment follow AppKit.
 
-General starts with Startup controls for menu-bar icon visibility, opening history at launch, and Launch at login. The first two choices persist with app preferences and default to enabled. Login-item state comes from macOS; pending approval uses a mixed checkbox state and explanatory text with a Login Items Settings action. Failed changes show an inline error and preserve the latest system state. Reopening the running app from Finder opens Settings when its icon is hidden. Reset Defaults does not change the system login item.
+General has compact Startup, Shortcuts, and Hover preview groups. Startup uses left-aligned native checkboxes for Show menu-bar icon, Open history at startup, and Launch at login. The first two choices persist with app preferences and default to enabled. Login-item state comes from macOS; pending approval uses a mixed checkbox state and explanatory text with an Open Login Items Settings… action. Status and approval controls appear only when needed. Failed changes show an inline error and preserve the latest system state. A short recovery note explains that reopening the running app from Finder opens Settings when its icon is hidden.
 
-General also contains Open history, Preview, and Delete shortcut recorders. Defaults are ⇧⌘V, Space, and Delete respectively. Clicking a recorder shows “Type shortcut…”; the next supported key combination is recorded, Escape cancels, Tab leaves the recorder, and the adjacent clear control disables the action. Duplicate and reserved combinations display an inline error without replacing the saved settings. The global Open shortcut is suspended while recording, and an unavailable replacement retains the previous shortcut. Return, Escape, Tab, arrows, ⌘1–9, ⌘, and ⌘Q retain their navigation or application roles. The hover checkbox enables or disables its delay slider.
+Open history, Preview, and Delete shortcuts default to ⇧⌘V, Space, and Delete respectively. Clicking a recorder shows “Type shortcut…”; the next supported key combination is recorded, Escape cancels, Tab leaves the recorder, and the adjacent clear control disables the action. Clear is disabled when no shortcut is set. Duplicate and reserved combinations display an inline error without replacing the saved settings. The global Open shortcut is suspended while recording, and an unavailable replacement retains the previous shortcut. A startup registration failure remains visible in General until resolved. Return, Escape, Tab, arrows, ⌘1–9, Settings (⌘,), Close (⌘W), and Quit (⌘Q) retain their navigation or application roles. “Preview after a pause” enables its delay slider, with a short note that pointer movement restarts the delay.
 
 Storage leads with Disk space and Saved items. Disk space is the allocated database/journal/shared-memory footprint; its tooltip explains that previews and search data are included. A separate Compression group shows Before compression, After compression, and Saved for clipboard payloads. Saved shows the percentage and bytes saved, not disk space reclaimed. Refresh reloads the figures; Show in Finder reveals the database. Selecting Storage and new captures while it is visible also refresh usage. Labels and short notes replace explanatory paragraphs; compression remains automatic.
 
 The Maximum items field accepts whole numbers from 0 to 1,000,000; 0 is the default Unlimited policy. Editing the field stages a draft, and Apply requests the change. If the current history exceeds the requested limit, a confirmation precedes pruning. The saved policy removes oldest entries first at startup and after captures. Unrelated General or Appearance changes preserve an unapplied draft.
 
-Cleanup pairs Free Up Space with “Keeps all saved items” and Clear History… with “Deletes all saved items.” Free Up Space reclaims unused database and journal space; a blocked checkpoint reports an error rather than claiming reclamation succeeded. Clear History… uses the existing confirmation. Cleanup and limit changes run on the storage queue, show busy/error status, and disable Storage controls and every Reset Defaults button until complete. Storage Info in the popup and menu-bar menus opens this tab.
+Cleanup pairs Free Up Space with “Keeps all saved items” and Clear History… with “Deletes all saved items.” Free Up Space reclaims unused database and journal space; a blocked checkpoint reports an error rather than claiming reclamation succeeded. Clear History… uses the existing confirmation. Cleanup and limit changes run on the storage queue, show busy/error status, and disable Storage controls and every Reset All Settings… button until complete. Storage Info in the popup and menu-bar menus opens this tab.
 
-Appearance contains the theme and surface popups, a custom-background checkbox and color well, a selection color well, opacity, corner radius, popup width, text size, and the thumbnail checkbox. The background color well is enabled only when custom color is selected. Controls apply and save immediately; Reset Defaults restores the default shortcuts, enabled hover preview and thumbnails, and compact dark Solid appearance. The window follows the chosen native theme.
+Appearance starts with a 112-point-high live sample made from the shared native appearance surface. It shows a search line, one selected sample row with ⌘1, and a second sample title. It reflects theme, surface, colors, opacity, corners, text size, and contrasting ink without loading clipboard history. The sample fills the available settings width; the Popup width slider changes the actual history panel.
 
-The native Settings captures are [General](docs/settings-general.png), [Storage](docs/settings-storage.png), and [Appearance](docs/settings-appearance.png). Storage shows usage and cleanup together without scrolling. The Appearance capture demonstrates Frosted selected; Solid remains the default.
+Theme and surface, Colors, and Layout group the controls. The background color well is enabled only when Custom color is selected. A short surface note appears for a Reduce Transparency override or a Liquid Glass fallback; other platform details stay in tooltips. Controls apply and save immediately, and the window follows the chosen native theme.
+
+Reset All Settings… opens a native confirmation naming shortcuts, appearance, startup preferences, and the history limit. Reset Settings restores defaults, including the compact dark Solid appearance, enabled hover preview, and thumbnails. Saved history and the system Launch at login choice stay unchanged. Cancel preserves current settings. Reset and validation use the current page's error area rather than copying errors to other tabs.
+
+The native Settings captures are [General](docs/settings-general.png), [Storage](docs/settings-storage.png), and [Appearance](docs/settings-appearance.png). Solid remains the default.
+
+### Preview-mode isolation
+
+The `--preview` demo uses an in-memory history database, a private clipboard, and the `dev.kxrxh.mnevo.preview` settings suite by default. Recording is off, so inspecting the interface does not capture the user's clipboard or touch the normal history directory. Explicit `MNEVO_DATA_DIR` or legacy `CLIPKEEP_DATA_DIR` overrides select a database directory, and `MNEVO_SETTINGS_SUITE` selects a settings suite; those overrides remain available for controlled inspection.
 
 ## Do's and Don'ts
 
@@ -213,3 +229,9 @@ The native Settings captures are [General](docs/settings-general.png), [Storage]
 - Don't fade content when changing backdrop opacity or bypass Reduce Transparency.
 - Don't imitate Liquid Glass with a custom gradient; use the native material and documented fallback.
 - Don't add decorative color or custom font dependencies to this utility surface.
+
+## Current screen references
+
+- [History](docs/history.png)
+- [Compact search result in light mode](docs/history-search.png)
+- [Quick Guide](docs/quick-guide.png)
