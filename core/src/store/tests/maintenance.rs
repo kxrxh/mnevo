@@ -109,6 +109,7 @@ fn compact_reclaims_deleted_disk_space_and_preserves_remaining_history() {
         kept = insert(&mut s, "Keep", b"keep exact original bytes");
         s.checkpoint().unwrap();
         let before = std::fs::metadata(&path).unwrap().len();
+        s.delete(large).unwrap();
         let reader = Connection::open(&path).unwrap();
         reader.execute_batch("BEGIN").unwrap();
         let _: i64 = reader
@@ -116,10 +117,9 @@ fn compact_reclaims_deleted_disk_space_and_preserves_remaining_history() {
             .unwrap();
         s.db.busy_timeout(std::time::Duration::from_millis(20))
             .unwrap();
-        s.delete(large).unwrap();
         assert!(
             s.compact().is_err(),
-            "compaction must not report reclaimed space while another reader blocks checkpointing"
+            "compaction must not report reclaimed space while another reader blocks it"
         );
         reader.execute_batch("ROLLBACK").unwrap();
         s.compact().unwrap();

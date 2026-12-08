@@ -2,6 +2,57 @@ use super::{insert, Store};
 use rusqlite::Connection;
 
 #[test]
+fn opens_wal_history_with_durable_rollback_without_losing_formats() {
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let path = std::env::temp_dir().join(format!(
+        "mnevo-journal-{}-{nonce}.sqlite",
+        std::process::id()
+    ));
+    let image = vec![0x5a; 2 * 1024 * 1024];
+    let id = {
+        let mut s = Store::open(&path).unwrap();
+        s.db.pragma_update(None, "journal_mode", "WAL").unwrap();
+        s.begin("Saved formats", "Image").unwrap();
+        s.add(0, "public.png", &image).unwrap();
+        s.add(1, "public.utf8-plain-text", b"orchard notes")
+            .unwrap();
+        s.set_thumbnail(b"saved thumbnail").unwrap();
+        s.set_preview("image", "Saved preview", b"saved preview")
+            .unwrap();
+        s.commit().unwrap()
+    };
+    {
+        let mut s = Store::open(&path).unwrap();
+        let mode: String =
+            s.db.pragma_query_value(None, "journal_mode", |row| row.get(0))
+                .unwrap();
+        let sync: i64 =
+            s.db.pragma_query_value(None, "synchronous", |row| row.get(0))
+                .unwrap();
+        assert_eq!(mode, "delete");
+        assert_eq!(sync, 3);
+        assert_eq!(s.read(id, 0, "public.png").unwrap(), image);
+        assert_eq!(
+            s.read(id, 1, "public.utf8-plain-text").unwrap(),
+            b"orchard notes"
+        );
+        assert_eq!(s.thumbnail(id).unwrap(), b"saved thumbnail");
+        assert_eq!(s.preview(id).unwrap(), b"saved preview");
+        assert_eq!(s.preview_info(id).unwrap()["detail"], "Saved preview");
+        assert_eq!(s.representations(id).unwrap().len(), 2);
+        assert_eq!(s.list("orchard", 0).unwrap()[0].id, id);
+        s.begin("Partial", "Text").unwrap();
+        s.add(0, "public.utf8-plain-text", b"discard").unwrap();
+        s.abort().unwrap();
+        assert_eq!(s.list("", 0).unwrap().len(), 1);
+    }
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
 fn upgrades_legacy_previews_without_changing_saved_bytes() {
     let nonce = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

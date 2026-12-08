@@ -54,6 +54,8 @@ Start at `macos/Sources/Mnevo/Application/Mnevo.swift`. `AppDelegate` owns appli
 
 The database lives at `~/Library/Application Support/Mnevo/history.sqlite`. Preserve the C ABI, stored format identifiers and migration behavior when changing storage. Original clipboard formats stay lossless; thumbnails and preview content have separate limits.
 
+Storage uses rollback journaling (`DELETE`) with `synchronous=EXTRA`, chosen for faster image captures in a 100k-entry text/PNG benchmark on macOS. Existing WAL databases are converted by SQLite when opened.
+
 SQL is embedded from `core/sql/`; the build checks every query against fresh and migrated in-memory schemas using the bundled SQLite version. Runtime values are bound separately. The connection caches at most 16 statements and clears their bindings on return. `core/src/error.rs` distinguishes input, state, data and database failures; database errors keep the query filename and original SQLite cause. Row conversions and payload limits are still checked at runtime.
 
 ## Preview without recording

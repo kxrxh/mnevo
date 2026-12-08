@@ -1,5 +1,7 @@
 PRAGMA foreign_keys=ON;
-PRAGMA journal_mode=WAL;
+PRAGMA journal_mode=DELETE;
+-- EXTRA also syncs journal deletion for durable rollback-journal commits.
+PRAGMA synchronous=EXTRA;
 PRAGMA cache_size=-2048;
 PRAGMA mmap_size=0;
 PRAGMA temp_store=FILE;
