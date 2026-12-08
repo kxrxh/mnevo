@@ -1,16 +1,21 @@
 import AppKit
 
 enum AppTheme: String, Codable, CaseIterable { case system, light, dark }
+
 enum SurfaceStyle: String, Codable, CaseIterable { case solid, frosted, liquidGlass }
 
 struct AppSettings: Codable, Equatable {
+    // MARK: - Defaults
+
     var showMenuBarIcon = true
     var openHistoryOnLaunch = true
     var historyLimit = 0
+
     var openShortcut: KeyboardShortcut? = KeyboardShortcut(
         keyCode: 9, modifiers: NSEvent.ModifierFlags([.command, .shift]).rawValue)
     var previewShortcut: KeyboardShortcut? = KeyboardShortcut(keyCode: 49, modifiers: 0)
     var deleteShortcut: KeyboardShortcut? = KeyboardShortcut(keyCode: 51, modifiers: 0)
+
     var theme: AppTheme = .dark
     var surface: SurfaceStyle = .solid
     var useCustomBackground = false
@@ -21,15 +26,21 @@ struct AppSettings: Codable, Equatable {
     var popupWidth: Double = 520
     var fontSize: Double = 14
     var showThumbnails = true
+
     var hoverPreview = true
     var hoverDelay: Double = 2
 
     init() {}
+
+    // MARK: - Persistence
+
     private enum CodingKeys: String, CodingKey {
         case showMenuBarIcon, openHistoryOnLaunch, historyLimit, openShortcut, previewShortcut,
             deleteShortcut, theme, surface, useCustomBackground, backgroundHex, accentHex, opacity,
             cornerRadius, popupWidth, fontSize, showThumbnails, hoverPreview, hoverDelay
     }
+
+    // Missing fields keep defaults; explicit null disables a shortcut.
     init(from decoder: Decoder) throws {
         self.init()
         let fields = try decoder.container(keyedBy: CodingKeys.self)
@@ -41,6 +52,7 @@ struct AppSettings: Codable, Equatable {
             if (try? fields.decodeNil(forKey: key)) == true { return nil }
             return (try? fields.decode(KeyboardShortcut.self, forKey: key)) ?? fallback
         }
+
         showMenuBarIcon = field(.showMenuBarIcon, showMenuBarIcon)
         openHistoryOnLaunch = field(.openHistoryOnLaunch, openHistoryOnLaunch)
         historyLimit = field(.historyLimit, historyLimit)
@@ -60,6 +72,7 @@ struct AppSettings: Codable, Equatable {
         hoverPreview = field(.hoverPreview, hoverPreview)
         hoverDelay = field(.hoverDelay, hoverDelay)
     }
+
     func encode(to encoder: Encoder) throws {
         var fields = encoder.container(keyedBy: CodingKeys.self)
         try fields.encode(showMenuBarIcon, forKey: .showMenuBarIcon)
@@ -81,6 +94,9 @@ struct AppSettings: Codable, Equatable {
         try fields.encode(hoverPreview, forKey: .hoverPreview)
         try fields.encode(hoverDelay, forKey: .hoverDelay)
     }
+
+    // MARK: - Normalization and validation
+
     func normalized() -> AppSettings {
         var result = self
         func clamped(_ value: Double, _ range: ClosedRange<Double>, fallback: Double) -> Double {
@@ -91,6 +107,7 @@ struct AppSettings: Codable, Equatable {
             return value.range(of: "^#[0-9A-F]{6}$", options: .regularExpression) != nil
                 ? value : fallback
         }
+
         result.openShortcut = openShortcut?.normalized
         result.previewShortcut = previewShortcut?.normalized
         result.deleteShortcut = deleteShortcut?.normalized
@@ -104,6 +121,7 @@ struct AppSettings: Codable, Equatable {
         result.accentHex = color(accentHex, fallback: "#1A66D1")
         return result
     }
+
     func validationError() -> String? {
         let shortcuts = [
             ("Open history", openShortcut), ("Preview", previewShortcut),
@@ -114,6 +132,7 @@ struct AppSettings: Codable, Equatable {
             122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79, 80,
             90,
         ]
+
         for (name, optional) in shortcuts {
             guard let shortcut = optional?.normalized else { continue }
             if shortcut.keyCode > 127 {

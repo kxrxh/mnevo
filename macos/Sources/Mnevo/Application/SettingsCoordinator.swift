@@ -3,25 +3,31 @@ import Carbon
 import ServiceManagement
 
 extension AppDelegate {
+    // MARK: - Applying preferences
+
     func applySettings(_ candidate: AppSettings) -> String? {
-        let value = candidate.normalized()
-        if let error = value.validationError() { return error }
-        if !preview && (value.openShortcut != settings.openShortcut || openShortcutIssue != nil) {
-            if let error = replaceOpenShortcut(value.openShortcut) { return error }
+        let normalized = candidate.normalized()
+        if let error = normalized.validationError() { return error }
+        if !preview
+            && (normalized.openShortcut != settings.openShortcut || openShortcutIssue != nil)
+        {
+            if let error = replaceOpenShortcut(normalized.openShortcut) { return error }
             openShortcutIssue = nil
         }
-        let limitChanged = value.historyLimit != settings.historyLimit
-        settings = value
-        settingsStore?.save(value)
-        if limitChanged { configureHistoryLimit(value.historyLimit) }
-        statusItem?.isVisible = value.showMenuBarIcon
+        let limitChanged = normalized.historyLimit != settings.historyLimit
+        settings = normalized
+        settingsStore?.save(normalized)
+        if limitChanged { configureHistoryLimit(normalized.historyLimit) }
+        statusItem?.isVisible = normalized.showMenuBarIcon
         applyAppearance()
         closePreview()
-        settingsWindow?.update(value)
+        settingsWindow?.update(normalized)
         settingsWindow?.updateOpenShortcutIssue(openShortcutIssue)
         updateHistoryStatus()
         return nil
     }
+
+    // MARK: - Settings window and actions
 
     @objc func openSettings(_ sender: Any?) {
         guard !focusModalWindow() else { return }
@@ -32,37 +38,7 @@ extension AppDelegate {
             settingsWindow = SettingsWindowController(settings: settings) { [weak self] candidate in
                 self?.applySettings(candidate)
             }
-            settingsWindow?.onClose = { [weak self] in self?.settingsWindow = nil }
-            settingsWindow?.onRecordingChanged = { [weak self] recording in
-                guard let self, !self.preview else { return }
-                if recording {
-                    if let hotkey = self.hotkey { UnregisterEventHotKey(hotkey) }
-                    self.hotkey = nil
-                    self.registeredShortcut = nil
-                } else {
-                    self.openShortcutIssue = self.replaceOpenShortcut(self.settings.openShortcut)
-                    self.settingsWindow?.updateOpenShortcutIssue(self.openShortcutIssue)
-                    self.updateHistoryStatus()
-                }
-            }
-            settingsWindow?.onLaunchAtLoginChange = { [weak self] enabled in
-                self?.setLaunchAtLogin(enabled)
-            }
-            settingsWindow?.onOpenLoginItemsSettings = {
-                SMAppService.openSystemSettingsLoginItems()
-            }
-            settingsWindow?.onWindowBecameKey = { [weak self] in
-                self?.refreshLoginItemSettings()
-                self?.refreshStorageUsage()
-            }
-            settingsWindow?.onRefreshStorage = { [weak self] in self?.refreshStorageUsage() }
-            settingsWindow?.onApplyHistoryLimit = { [weak self] in self?.applyHistoryLimit($0) }
-            settingsWindow?.onCompactStorage = { [weak self] in self?.compactStorage() }
-            settingsWindow?.onClearStorage = { [weak self] in self?.clearHistory(nil) }
-            settingsWindow?.onRevealStorage = { [weak self] in
-                guard let path = self?.storage?.path, path != ":memory:" else { return }
-                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
-            }
+            connectSettingsActions()
             if storageOperationPending {
                 settingsWindow?.setStorageBusy(true, message: "Updating storage…")
             }
@@ -75,6 +51,42 @@ extension AppDelegate {
         settingsWindow?.showWindow(nil)
         settingsWindow?.window?.makeKeyAndOrderFront(nil)
     }
+
+    private func connectSettingsActions() {
+        settingsWindow?.onClose = { [weak self] in self?.settingsWindow = nil }
+        settingsWindow?.onRecordingChanged = { [weak self] recording in
+            guard let self, !self.preview else { return }
+            if recording {
+                if let hotkey = self.hotkey { UnregisterEventHotKey(hotkey) }
+                self.hotkey = nil
+                self.registeredShortcut = nil
+            } else {
+                self.openShortcutIssue = self.replaceOpenShortcut(self.settings.openShortcut)
+                self.settingsWindow?.updateOpenShortcutIssue(self.openShortcutIssue)
+                self.updateHistoryStatus()
+            }
+        }
+        settingsWindow?.onLaunchAtLoginChange = { [weak self] enabled in
+            self?.setLaunchAtLogin(enabled)
+        }
+        settingsWindow?.onOpenLoginItemsSettings = {
+            SMAppService.openSystemSettingsLoginItems()
+        }
+        settingsWindow?.onWindowBecameKey = { [weak self] in
+            self?.refreshLoginItemSettings()
+            self?.refreshStorageUsage()
+        }
+        settingsWindow?.onRefreshStorage = { [weak self] in self?.refreshStorageUsage() }
+        settingsWindow?.onApplyHistoryLimit = { [weak self] in self?.applyHistoryLimit($0) }
+        settingsWindow?.onCompactStorage = { [weak self] in self?.compactStorage() }
+        settingsWindow?.onClearStorage = { [weak self] in self?.clearHistory(nil) }
+        settingsWindow?.onRevealStorage = { [weak self] in
+            guard let path = self?.storage?.path, path != ":memory:" else { return }
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+        }
+    }
+
+    // MARK: - Launch at login
 
     func refreshLoginItemSettings() {
         guard !preview, Bundle.main.bundleURL.pathExtension == "app" else {

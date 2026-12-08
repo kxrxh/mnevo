@@ -5,6 +5,7 @@ struct ClipboardFormat {
     let kind: String
     let data: Data
 }
+
 struct ClipboardCapture {
     let title: String
     let kind: String

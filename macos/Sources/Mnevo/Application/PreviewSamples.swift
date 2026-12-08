@@ -12,6 +12,7 @@ enum PreviewSamples {
                     item: 0, kind: "public.rtf", data: Data("{\\rtf1 Weekend plans}".utf8)),
             ])
         try storage.save(example)
+
         for title in [
             "https://github.com/kxrxh/mnevo", "A small idea for tomorrow",
             "file:///Users/you/Documents/notes.pdf",
@@ -24,6 +25,11 @@ enum PreviewSamples {
                     formats: [ClipboardFormat(item: 0, kind: kind, data: Data(title.utf8))])
             )
         }
+
+        try saveImageSample(to: storage)
+    }
+
+    private static func saveImageSample(to storage: Storage) throws {
         if let bitmap = NSBitmapImageRep(
             bitmapDataPlanes: nil, pixelsWide: 256, pixelsHigh: 144, bitsPerSample: 8,
             samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,

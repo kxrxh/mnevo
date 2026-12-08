@@ -1,23 +1,30 @@
+//! Applies the base schema and upgrades older preview/search formats when opening history.
+
 use super::{sql, Store};
 use crate::{Error, Result, MAX_REPRESENTATION};
 use rusqlite::{params, Connection};
 use std::path::Path;
 
 impl Store {
+    /// Opens local history and applies compatibility migrations before exposing the store.
     pub fn open(path: &Path) -> Result<Self> {
         let mut db = Connection::open(path)
             .map_err(|source| Error::database("open clipboard database", source))?;
         db.busy_timeout(std::time::Duration::from_secs(2))?;
         db.set_prepared_statement_cache_capacity(16);
         sql::SCHEMA.run(&db)?;
-        let columns = sql::PREVIEW_COLUMNS.all(&db, [], |row| row.get::<_, String>("name"))?;
-        if !columns.iter().any(|name| name == "codec") {
+
+        let preview_columns =
+            sql::PREVIEW_COLUMNS.all(&db, [], |row| row.get::<_, String>("name"))?;
+        if !preview_columns.iter().any(|name| name == "codec") {
             sql::PREVIEW_CODEC.run(&db)?;
         }
-        let schema: String = sql::SEARCH_SCHEMA.one(&db, [], |row| row.get(0))?;
-        if !schema.to_lowercase().contains("detail=none") {
+
+        let search_schema: String = sql::SEARCH_SCHEMA.one(&db, [], |row| row.get(0))?;
+        if !search_schema.to_lowercase().contains("detail=none") {
             Self::compact_search_index(&mut db)?;
         }
+
         Ok(Self { db, pending: None })
     }
 
@@ -34,20 +41,23 @@ impl Store {
                 let title: String = row.get("title").map_err(read_error)?;
                 let kind: String = row.get("kind").map_err(read_error)?;
                 let codec: i32 = row.get("codec").map_err(read_error)?;
-                let size: i64 = row.get("raw_size").map_err(read_error)?;
-                let mut bytes: Vec<u8> = row.get("data").map_err(read_error)?;
+                let raw_size: i64 = row.get("raw_size").map_err(read_error)?;
+                let mut text_bytes: Vec<u8> = row.get("data").map_err(read_error)?;
+
                 if kind == "public.utf8-plain-text" {
-                    if size < 0 || size > MAX_REPRESENTATION as i64 {
+                    if raw_size < 0 || raw_size > MAX_REPRESENTATION as i64 {
                         return Err(Error::InvalidData("stored text exceeds reindex limit"));
                     }
                     if codec == 1 {
-                        bytes = zstd::bulk::decompress(&bytes, size as usize)?;
+                        text_bytes = zstd::bulk::decompress(&text_bytes, raw_size as usize)?;
                     }
                 }
-                let text = std::str::from_utf8(&bytes).unwrap_or("");
+
+                let text = std::str::from_utf8(&text_bytes).unwrap_or("");
                 sql::INDEX_REP.execute(&transaction, params![id, title, text])?;
             }
         }
+
         transaction.commit()?;
         Ok(())
     }

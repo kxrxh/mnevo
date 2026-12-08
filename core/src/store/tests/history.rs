@@ -2,19 +2,27 @@ use super::{insert, store};
 
 #[test]
 fn search_matches_words_in_any_order_and_handles_url_punctuation() {
-    let mut s = store();
-    insert(&mut s, "Notes", b"orchard tea https://github.com/project");
-    assert_eq!(s.list("tea orchard", 0).unwrap().len(), 1);
-    assert_eq!(s.list("github.com/proj", 0).unwrap().len(), 1);
+    let mut store = store();
+
+    insert(
+        &mut store,
+        "Notes",
+        b"orchard tea https://github.com/project",
+    );
+
+    assert_eq!(store.list("tea orchard", 0).unwrap().len(), 1);
+    assert_eq!(store.list("github.com/proj", 0).unwrap().len(), 1);
 }
 
 #[test]
 fn repeated_words_do_not_bloat_the_search_index() {
-    let mut s = store();
-    insert(&mut s, "Notes", "orchard ".repeat(10000).as_bytes());
-    let bytes: i64 =
-        s.db.query_row("SELECT SUM(length(block)) FROM search_data", [], |r| {
-            r.get(0)
+    let mut store = store();
+
+    insert(&mut store, "Notes", "orchard ".repeat(10000).as_bytes());
+    let bytes: i64 = store
+        .db
+        .query_row("SELECT SUM(length(block)) FROM search_data", [], |row| {
+            row.get(0)
         })
         .unwrap();
     assert!(
@@ -25,39 +33,51 @@ fn repeated_words_do_not_bloat_the_search_index() {
 
 #[test]
 fn finds_body_text_without_loading_payloads() {
-    let mut s = store();
-    insert(&mut s, "Generic title", b"a secret orchard phrase");
-    assert_eq!(s.list("orchard", 0).unwrap().len(), 1);
+    let mut store = store();
+
+    insert(&mut store, "Generic title", b"a secret orchard phrase");
+
+    assert_eq!(store.list("orchard", 0).unwrap().len(), 1);
 }
 
 #[test]
 fn treats_search_syntax_as_literal_user_input() {
-    let mut s = store();
-    insert(&mut s, "Test", b"hello orchard");
-    assert_eq!(s.list("orchard\" OR nonexistent*", 0).unwrap().len(), 0);
+    let mut store = store();
+
+    insert(&mut store, "Test", b"hello orchard");
+
+    assert_eq!(store.list("orchard\" OR nonexistent*", 0).unwrap().len(), 0);
 }
 
 #[test]
 fn bounds_results_and_pages_without_skipping_entries() {
-    let mut s = store();
+    let mut store = store();
+
     for i in 0..125 {
-        insert(&mut s, &format!("Item {i}"), format!("body {i}").as_bytes());
+        insert(
+            &mut store,
+            &format!("Item {i}"),
+            format!("body {i}").as_bytes(),
+        );
     }
-    let first = s.list("", 0).unwrap();
+    let first = store.list("", 0).unwrap();
     assert_eq!(first.len(), 50);
-    let next = s.list("", first.last().unwrap().id).unwrap();
+    let next = store.list("", first.last().unwrap().id).unwrap();
     assert_eq!(next.len(), 50);
-    assert!(!next.iter().any(|e| first.iter().any(|f| f.id == e.id)));
+    assert!(!next
+        .iter()
+        .any(|entry| first.iter().any(|previous| previous.id == entry.id)));
 }
 
 #[test]
 fn paging_reports_exact_boundaries_without_skipping_or_repeating_entries() {
     for count in [0, 49, 50, 51, 100, 101] {
-        let mut s = store();
+        let mut store = store();
+
         let mut expected = (0..count)
             .map(|index| {
                 insert(
-                    &mut s,
+                    &mut store,
                     &format!("Item {index}"),
                     format!("body {index}").as_bytes(),
                 )
@@ -68,7 +88,7 @@ fn paging_reports_exact_boundaries_without_skipping_or_repeating_entries() {
         let mut seen = Vec::new();
         loop {
             let remaining = count - seen.len();
-            let page = s.list_page("", before).unwrap();
+            let page = store.list_page("", before).unwrap();
             let ids = page
                 .entries
                 .iter()
@@ -77,7 +97,8 @@ fn paging_reports_exact_boundaries_without_skipping_or_repeating_entries() {
             assert_eq!(ids.len(), remaining.min(50), "history count {count}");
             assert_eq!(page.has_more, remaining > 50, "history count {count}");
             assert_eq!(
-                s.list("", before)
+                store
+                    .list("", before)
                     .unwrap()
                     .iter()
                     .map(|entry| entry.id)
@@ -88,7 +109,7 @@ fn paging_reports_exact_boundaries_without_skipping_or_repeating_entries() {
             seen.extend(ids);
             if !page.has_more {
                 if let Some(last) = page.entries.last() {
-                    let end = s.list_page("", last.id).unwrap();
+                    let end = store.list_page("", last.id).unwrap();
                     assert!(end.entries.is_empty() && !end.has_more);
                 }
                 break;
@@ -101,7 +122,7 @@ fn paging_reports_exact_boundaries_without_skipping_or_repeating_entries() {
 
 #[test]
 fn paging_lookahead_counts_filtered_matches_instead_of_interleaved_rows() {
-    let mut s = store();
+    let mut store = store();
     let mut expected = Vec::new();
     for index in 0..153 {
         let matches = index % 3 == 0;
@@ -110,16 +131,16 @@ fn paging_lookahead_counts_filtered_matches_instead_of_interleaved_rows() {
         } else {
             format!("other content {index}")
         };
-        let id = insert(&mut s, &format!("Item {index}"), text.as_bytes());
+        let id = insert(&mut store, &format!("Item {index}"), text.as_bytes());
         if matches {
             expected.push(id);
         }
     }
     expected.reverse();
-    let first = s.list_page("marker orchard", 0).unwrap();
+    let first = store.list_page("marker orchard", 0).unwrap();
     assert_eq!(first.entries.len(), 50);
     assert!(first.has_more);
-    let last = s
+    let last = store
         .list_page("marker orchard", first.entries.last().unwrap().id)
         .unwrap();
     assert_eq!(last.entries.len(), 1);
@@ -132,7 +153,7 @@ fn paging_lookahead_counts_filtered_matches_instead_of_interleaved_rows() {
         .collect::<Vec<_>>();
     assert_eq!(seen, expected);
     for query in ["missing", "---"] {
-        let empty = s.list_page(query, 0).unwrap();
+        let empty = store.list_page(query, 0).unwrap();
         assert!(empty.entries.is_empty() && !empty.has_more);
     }
 }

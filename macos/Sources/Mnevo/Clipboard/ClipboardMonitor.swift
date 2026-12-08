@@ -1,16 +1,20 @@
 import AppKit
 
 extension AppDelegate {
+    // MARK: - Capture changed clipboard contents
+
     func poll() {
         guard recording, !capturePending, !restoring else { return }
         let board = clipboard
         guard board.changeCount != lastCount else { return }
         lastCount = board.changeCount
+
         do {
             let snapshot = try autoreleasepool { try capture(board) }
             guard var snapshot else { return }
             let source = NSWorkspace.shared.frontmostApplication?.localizedName ?? ""
             snapshot.detail = source + (snapshot.detail.isEmpty ? "" : " · \(snapshot.detail)")
+
             capturePending = true
             storageQueue.async { [self] in
                 let result = Result { try autoreleasepool { try storage.save(snapshot) } }
@@ -36,6 +40,8 @@ extension AppDelegate {
             updateHistoryStatus()
         }
     }
+
+    // MARK: - Recording controls
 
     @objc func toggleRecording(_ sender: NSMenuItem) {
         guard !preview else { return }

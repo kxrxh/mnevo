@@ -1,32 +1,38 @@
-use super::{sql, Pending, Store, INCREMENTAL_BLOB_THRESHOLD};
+//! Captures use a savepoint: begin, add original formats and display assets, then commit or abort.
+
+use super::{sql, PendingCapture, Store, INCREMENTAL_BLOB_THRESHOLD};
 use crate::{Error, Result, MAX_REPRESENTATION};
-use rusqlite::{blob::ZeroBlob, params, ToSql, MAIN_DB};
+use rusqlite::{blob::ZeroBlob, params, Connection, ToSql, MAIN_DB};
 use sha2::{Digest, Sha256};
 use std::io::Write;
 
 const MAX_CAPTURE: usize = 128 * 1024 * 1024;
 
 impl Store {
+    /// Starts a capture that remains invisible to other connections until committed.
     pub fn begin(&mut self, title: &str, kind: &str) -> Result<()> {
         if self.pending.is_some() {
             return Err(Error::InvalidState("capture already in progress"));
         }
+
         let title: String = title.chars().take(160).collect();
         sql::BEGIN_CAPTURE.run(&self.db)?;
         if let Err(error) = sql::INSERT_CLIP.execute(&self.db, params![title, kind]) {
             sql::ABORT_CAPTURE.run(&self.db)?;
             return Err(error);
         }
-        self.pending = Some(Pending {
+
+        self.pending = Some(PendingCapture {
             id: self.db.last_insert_rowid(),
-            hash: Sha256::new(),
-            bytes: 0,
-            count: 0,
+            digest: Sha256::new(),
+            raw_bytes: 0,
+            representation_count: 0,
             title,
         });
         Ok(())
     }
 
+    /// Stores one original pasteboard format without changing its bytes.
     pub fn add(&mut self, item: u32, kind: &str, data: &[u8]) -> Result<()> {
         let pending = self
             .pending
@@ -35,81 +41,71 @@ impl Store {
         if item >= 256
             || kind.len() > 256
             || data.len() > MAX_REPRESENTATION
-            || pending.bytes + data.len() > MAX_CAPTURE
+            || pending.raw_bytes + data.len() > MAX_CAPTURE
         {
             return Err(Error::LimitExceeded("clipboard item exceeds capture limit (64 MiB per format, 128 MiB total, 256 items)"));
         }
-        let compressed = if matches!(
-            kind,
-            "public.png" | "public.jpeg" | "public.heic" | "com.compuserve.gif"
-        ) || data.len() < 256
-        {
-            None
-        } else {
-            // Release rejected output before SQLite needs buffers for the raw payload.
-            Some(zstd::bulk::compress(data, 1)?).filter(|bytes| bytes.len() + 32 < data.len())
-        };
-        let (codec, stored) = match compressed.as_deref() {
+
+        let compressed = compress_if_useful(kind, data)?;
+        let (codec, stored_bytes) = match compressed.as_deref() {
             Some(bytes) => (1, bytes),
             None => (0, data),
         };
-        let stored_size = stored.len() as i64;
-        let incremental = stored.len() >= INCREMENTAL_BLOB_THRESHOLD;
-        let zero = ZeroBlob(stored.len() as u64);
-        let payload: &dyn ToSql = if incremental { &zero } else { &stored };
+        let stored_size = stored_bytes.len() as i64;
+
+        // Reserve large payloads in SQLite, then stream into them without another bound-data copy.
+        let use_blob = stored_bytes.len() >= INCREMENTAL_BLOB_THRESHOLD;
+        let empty_blob = ZeroBlob(stored_bytes.len() as u64);
+        let payload: &dyn ToSql = if use_blob { &empty_blob } else { &stored_bytes };
         sql::INSERT_REP.execute(
             &self.db,
             params![pending.id, item, kind, codec, data.len() as i64, payload],
         )?;
-        let rep_id = self.db.last_insert_rowid();
-        if incremental {
-            let mut blob = self
-                .db
-                .blob_open(MAIN_DB, "reps", "data", rep_id, false)
-                .map_err(|error| Error::database("write clipboard payload", error))?;
-            let written = blob.write_all(stored);
-            let closed = blob.close();
-            written?;
-            closed.map_err(|error| Error::database("write clipboard payload", error))?;
+        let representation_id = self.db.last_insert_rowid();
+        if use_blob {
+            write_blob(&self.db, representation_id, stored_bytes)?;
         }
         drop(compressed);
-        let body = if kind == "public.utf8-plain-text" {
+
+        let searchable_text = if kind == "public.utf8-plain-text" {
             std::str::from_utf8(data).unwrap_or("")
         } else {
             ""
         };
-        sql::INDEX_REP.execute(&self.db, params![rep_id, pending.title, body])?;
+        sql::INDEX_REP.execute(
+            &self.db,
+            params![representation_id, pending.title, searchable_text],
+        )?;
         sql::UPDATE_CLIP_SIZE.execute(
             &self.db,
             params![data.len() as i64, stored_size, pending.id],
         )?;
-        pending.hash.update(item.to_le_bytes());
-        pending.hash.update((kind.len() as u64).to_le_bytes());
-        pending.hash.update(kind.as_bytes());
-        pending.hash.update((data.len() as u64).to_le_bytes());
-        pending.hash.update(data);
-        pending.bytes += data.len();
-        pending.count += 1;
+
+        pending.record_representation(item, kind, data);
         Ok(())
     }
 
+    /// Publishes the capture, replacing any older capture with identical original formats.
     pub fn commit(&mut self) -> Result<i64> {
         let pending = self
             .pending
             .as_ref()
             .ok_or(Error::InvalidState("no capture in progress"))?;
-        if pending.count == 0 {
+        if pending.representation_count == 0 {
             return Err(Error::InvalidState("no supported clipboard formats"));
         }
+
         let id = pending.id;
-        let digest = pending.hash.clone().finalize();
+        let digest = pending.digest.clone().finalize();
         sql::DELETE_DUPLICATE.execute(&self.db, [digest.as_slice()])?;
         sql::SET_DIGEST.execute(&self.db, params![digest.as_slice(), id])?;
         sql::COMMIT_CAPTURE.run(&self.db)?;
+
         self.pending = None;
         Ok(id)
     }
 
+    /// Discards an unfinished capture without affecting earlier history.
     pub fn abort(&mut self) -> Result<()> {
         if self.pending.is_some() {
             sql::ABORT_CAPTURE.run(&self.db)?;
@@ -117,4 +113,43 @@ impl Store {
         }
         Ok(())
     }
+}
+
+impl PendingCapture {
+    fn record_representation(&mut self, item: u32, kind: &str, data: &[u8]) {
+        // Include item and format boundaries as well as the original payload bytes.
+        self.digest.update(item.to_le_bytes());
+        self.digest.update((kind.len() as u64).to_le_bytes());
+        self.digest.update(kind.as_bytes());
+        self.digest.update((data.len() as u64).to_le_bytes());
+        self.digest.update(data);
+
+        self.raw_bytes += data.len();
+        self.representation_count += 1;
+    }
+}
+
+fn compress_if_useful(kind: &str, data: &[u8]) -> Result<Option<Vec<u8>>> {
+    if matches!(
+        kind,
+        "public.png" | "public.jpeg" | "public.heic" | "com.compuserve.gif"
+    ) || data.len() < 256
+    {
+        return Ok(None);
+    }
+
+    // Release rejected output before SQLite needs buffers for the raw payload.
+    Ok(Some(zstd::bulk::compress(data, 1)?).filter(|bytes| bytes.len() + 32 < data.len()))
+}
+
+fn write_blob(connection: &Connection, representation_id: i64, bytes: &[u8]) -> Result<()> {
+    let mut blob = connection
+        .blob_open(MAIN_DB, "reps", "data", representation_id, false)
+        .map_err(|error| Error::database("write clipboard payload", error))?;
+    let written = blob.write_all(bytes);
+    let closed = blob.close();
+
+    written?;
+    closed.map_err(|error| Error::database("write clipboard payload", error))?;
+    Ok(())
 }

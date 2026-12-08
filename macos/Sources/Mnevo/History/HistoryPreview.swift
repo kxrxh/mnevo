@@ -12,14 +12,19 @@ extension AppDelegate: NSWindowDelegate {
         }
     }
 
+    // MARK: - Preview lifetime
+
     func closePreview() {
         pendingPreview?.cancel()
         previewGeneration += 1
         hoveredID = nil
         shownPreviewID = nil
+
         previewPane?.dismiss()
         previewPane = nil
     }
+
+    // MARK: - Dwell and keyboard preview requests
 
     func hoverRow(_ row: Int?, delay: TimeInterval? = nil, focus: Bool = false) {
         guard let row, rows.indices.contains(row) else {
@@ -27,6 +32,7 @@ extension AppDelegate: NSWindowDelegate {
             hoveredID = nil
             return
         }
+
         let entry = rows[row]
         if shownPreviewID == entry.id {
             if focus, let pane = previewPane {
@@ -44,7 +50,8 @@ extension AppDelegate: NSWindowDelegate {
         }
         pendingPreview?.cancel()
         previewGeneration += 1
-        let version = previewGeneration
+        let requestGeneration = previewGeneration
+
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.panel.isVisible else { return }
             self.storageQueue.async {
@@ -55,7 +62,7 @@ extension AppDelegate: NSWindowDelegate {
                     ? nil
                     : try? self.storage.data(entry.id, item: 0, kind: "local.clipkeep.preview")
                 DispatchQueue.main.async {
-                    guard self.previewGeneration == version, self.panel.isVisible,
+                    guard self.previewGeneration == requestGeneration, self.panel.isVisible,
                         self.hoveredID == entry.id
                     else { return }
                     self.shownPreviewID = entry.id
@@ -71,6 +78,7 @@ extension AppDelegate: NSWindowDelegate {
                 }
             }
         }
+
         pendingPreview = work
         DispatchQueue.main.asyncAfter(
             deadline: .now() + (delay ?? settings.hoverDelay), execute: work)

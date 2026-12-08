@@ -7,6 +7,7 @@ pub enum Error {
         #[source]
         source: rusqlite::Error,
     },
+
     #[error("{0}")]
     InvalidInput(&'static str),
     #[error("{0}")]
@@ -17,6 +18,7 @@ pub enum Error {
     InvalidData(&'static str),
     #[error("database is in use; try again after other readers close")]
     DatabaseBusy,
+
     #[error(transparent)]
     Io(#[from] std::io::Error),
     #[error(transparent)]
@@ -49,6 +51,7 @@ mod tests {
     #[test]
     fn database_error_keeps_operation_and_source() {
         let error = Error::database("history/list.sql", rusqlite::Error::InvalidQuery);
+
         assert_eq!(
             error.to_string(),
             "history/list.sql: Query is not read-only"
@@ -66,6 +69,7 @@ mod tests {
     #[test]
     fn validation_error_is_distinct_from_database_failure() {
         let error = Error::InvalidInput("unknown operation");
+
         assert_eq!(error.to_string(), "unknown operation");
         assert!(matches!(error, Error::InvalidInput(_)));
         assert!(error.source().is_none());

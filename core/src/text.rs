@@ -1,17 +1,20 @@
 use crate::{Error, Result};
 
+/// Extracts a bounded UTF-8 preview while leaving the original HTML untouched.
 pub fn html_plain(bytes: &[u8]) -> Result<String> {
     if bytes.len() > 256 * 1024 {
         return Err(Error::LimitExceeded(
             "HTML text extraction is limited to 256 KiB",
         ));
     }
-    let text = html2text::config::plain_no_decorate().string_from_read(bytes, 1000)?;
-    let mut end = text.len().min(64 * 1024);
-    while !text.is_char_boundary(end) {
-        end -= 1;
+
+    let plain_text = html2text::config::plain_no_decorate().string_from_read(bytes, 1000)?;
+
+    let mut preview_end = plain_text.len().min(64 * 1024);
+    while !plain_text.is_char_boundary(preview_end) {
+        preview_end -= 1;
     }
-    Ok(text[..end].to_owned())
+    Ok(plain_text[..preview_end].to_owned())
 }
 
 #[cfg(test)]
@@ -24,6 +27,7 @@ mod tests {
             b"<style>hidden</style><p><b>Orchard</b> &amp; tea &#x2615;</p><script>evil()</script>",
         )
         .unwrap();
+
         assert!(text.contains("Orchard & tea ☕"));
         assert!(!text.contains("evil") && !text.contains("hidden"));
     }

@@ -3,6 +3,7 @@ import AppKit
 extension AppDelegate {
     func applyAppearance() {
         guard let panel else { return }
+
         panel.appearance = settings.nsAppearance
         (panel.contentView as? AppearanceSurface)?.apply(settings)
         var frame = panel.frame

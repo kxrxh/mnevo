@@ -2,41 +2,60 @@
 set -euo pipefail
 
 usage() {
-    printf 'Usage: %s Mnevo.app OUTPUT.dmg\n' "$0"
+    printf 'Usage: %s Mnevo.app OUTPUT_IMAGE.dmg\n' "$0"
 }
 
 if [[ $# == 1 && ( "$1" == -h || "$1" == --help ) ]]; then
     usage
     exit 0
 fi
-[[ $# == 2 ]] || { usage >&2; exit 64; }
-
-APP="$1"
-if [[ "$(basename "$APP")" != Mnevo.app || ! -f "$APP/Contents/Info.plist" || ! -x "$APP/Contents/MacOS/Mnevo" ]]; then
-    printf 'Expected a built Mnevo.app bundle: %s\n' "$APP" >&2
+if [[ $# != 2 ]]; then
+    usage >&2
     exit 64
 fi
-[[ "$2" == *.dmg && ! -d "$2" ]] || { printf 'Output must be a .dmg file.\n' >&2; exit 64; }
-APP="$(cd "$(dirname "$APP")" && pwd)/$(basename "$APP")"
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-LAYOUT="$ROOT/packaging/dmg/DS_Store"
-[[ -f "$LAYOUT" ]] || { printf 'Missing DMG window layout: %s\n' "$LAYOUT" >&2; exit 1; }
-codesign --verify --strict "$APP"
+
+# Input validation
+
+APP_BUNDLE="$1"
+if [[ "$(basename "$APP_BUNDLE")" != Mnevo.app ||
+    ! -f "$APP_BUNDLE/Contents/Info.plist" ||
+    ! -x "$APP_BUNDLE/Contents/MacOS/Mnevo" ]]; then
+    printf 'Expected a built Mnevo.app bundle: %s\n' "$APP_BUNDLE" >&2
+    exit 64
+fi
+if [[ "$2" != *.dmg || -d "$2" ]]; then
+    printf 'Output must be a .dmg file.\n' >&2
+    exit 64
+fi
+
+APP_BUNDLE="$(cd "$(dirname "$APP_BUNDLE")" && pwd)/$(basename "$APP_BUNDLE")"
+PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+LAYOUT_FILE="$PROJECT_ROOT/packaging/dmg/DS_Store"
+if [[ ! -f "$LAYOUT_FILE" ]]; then
+    printf 'Missing DMG window layout: %s\n' "$LAYOUT_FILE" >&2
+    exit 1
+fi
+codesign --verify --strict "$APP_BUNDLE"
+
+# Stage all contents without changing an existing output image.
 
 mkdir -p "$(dirname "$2")"
-OUT_DIR="$(cd "$(dirname "$2")" && pwd)"
-OUTPUT="$OUT_DIR/$(basename "$2")"
-TEMP_DIR="$(mktemp -d "$OUT_DIR/.mnevo-dmg.XXXXXX")"
+OUTPUT_DIR="$(cd "$(dirname "$2")" && pwd)"
+OUTPUT_IMAGE="$OUTPUT_DIR/$(basename "$2")"
+TEMP_DIR="$(mktemp -d "$OUTPUT_DIR/.mnevo-dmg.XXXXXX")"
 trap 'rm -rf "$TEMP_DIR"' EXIT
 trap 'exit 1' HUP INT TERM
-STAGING="$TEMP_DIR/content"
-IMAGE="$TEMP_DIR/Mnevo.dmg"
-mkdir "$STAGING"
-ditto "$APP" "$STAGING/Mnevo.app"
-ln -s /Applications "$STAGING/Applications"
-cp "$LAYOUT" "$STAGING/.DS_Store"
 
-hdiutil create -quiet -volname Mnevo -srcfolder "$STAGING" -fs HFS+ -format UDZO "$IMAGE"
-hdiutil verify "$IMAGE"
-mv -f "$IMAGE" "$OUTPUT"
-printf 'Created %s\n' "$OUTPUT"
+STAGING_DIR="$TEMP_DIR/content"
+TEMP_IMAGE="$TEMP_DIR/Mnevo.dmg"
+mkdir "$STAGING_DIR"
+ditto "$APP_BUNDLE" "$STAGING_DIR/Mnevo.app"
+ln -s /Applications "$STAGING_DIR/Applications"
+cp "$LAYOUT_FILE" "$STAGING_DIR/.DS_Store"
+
+# Replace the output only after the compressed image passes verification.
+
+hdiutil create -quiet -volname Mnevo -srcfolder "$STAGING_DIR" -fs HFS+ -format UDZO "$TEMP_IMAGE"
+hdiutil verify "$TEMP_IMAGE"
+mv -f "$TEMP_IMAGE" "$OUTPUT_IMAGE"
+printf 'Created %s\n' "$OUTPUT_IMAGE"

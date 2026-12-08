@@ -6,6 +6,7 @@ PRAGMA cache_size=-2048;
 PRAGMA mmap_size=0;
 PRAGMA temp_store=FILE;
 
+-- One summary and content digest per captured clipboard change.
 CREATE TABLE IF NOT EXISTS clips (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     title TEXT NOT NULL,
@@ -15,6 +16,7 @@ CREATE TABLE IF NOT EXISTS clips (
     stored_bytes INTEGER NOT NULL DEFAULT 0
 );
 
+-- Original pasteboard formats: codec 0 is raw, codec 1 is lossless Zstd.
 CREATE TABLE IF NOT EXISTS reps (
     id INTEGER PRIMARY KEY,
     clip_id INTEGER NOT NULL REFERENCES clips(id) ON DELETE CASCADE,
@@ -26,6 +28,7 @@ CREATE TABLE IF NOT EXISTS reps (
     UNIQUE(clip_id,item,kind)
 );
 
+-- Display assets can be read without loading the original payloads.
 CREATE TABLE IF NOT EXISTS thumbnails (
     clip_id INTEGER PRIMARY KEY REFERENCES clips(id) ON DELETE CASCADE,
     data BLOB NOT NULL
@@ -39,6 +42,7 @@ CREATE TABLE IF NOT EXISTS previews (
     codec INTEGER NOT NULL DEFAULT 0
 );
 
+-- Store only search tokens here; original searchable text remains in reps.
 CREATE VIRTUAL TABLE IF NOT EXISTS search
     USING fts5(title,body,content='',contentless_delete=1,detail=none);
 

@@ -3,6 +3,7 @@ import Carbon
 
 struct KeyboardShortcut: Codable, Equatable {
     static let modifierMask: NSEvent.ModifierFlags = [.command, .option, .control, .shift]
+
     var keyCode: UInt16
     var modifiers: UInt
 
@@ -12,17 +13,19 @@ struct KeyboardShortcut: Codable, Equatable {
             modifiers: NSEvent.ModifierFlags(rawValue: modifiers).intersection(Self.modifierMask)
                 .rawValue)
     }
+
     var carbonModifiers: UInt32 {
-        let flags = NSEvent.ModifierFlags(rawValue: modifiers)
-        var result: UInt32 = 0
-        if flags.contains(.command) { result |= UInt32(cmdKey) }
-        if flags.contains(.option) { result |= UInt32(optionKey) }
-        if flags.contains(.control) { result |= UInt32(controlKey) }
-        if flags.contains(.shift) { result |= UInt32(shiftKey) }
-        return result
+        let modifierFlags = NSEvent.ModifierFlags(rawValue: modifiers)
+        var carbonFlags: UInt32 = 0
+        if modifierFlags.contains(.command) { carbonFlags |= UInt32(cmdKey) }
+        if modifierFlags.contains(.option) { carbonFlags |= UInt32(optionKey) }
+        if modifierFlags.contains(.control) { carbonFlags |= UInt32(controlKey) }
+        if modifierFlags.contains(.shift) { carbonFlags |= UInt32(shiftKey) }
+        return carbonFlags
     }
+
     var displayName: String {
-        let names: [UInt16: String] = [
+        let keyNames: [UInt16: String] = [
             0: "A", 1: "S", 2: "D", 3: "F", 4: "H", 5: "G", 6: "Z", 7: "X", 8: "C", 9: "V", 11: "B",
             12: "Q", 13: "W", 14: "E", 15: "R", 16: "Y", 17: "T",
             18: "1", 19: "2", 20: "3", 21: "4", 22: "6", 23: "5", 24: "=", 25: "9", 26: "7",
@@ -39,12 +42,15 @@ struct KeyboardShortcut: Codable, Equatable {
             114: "Help", 115: "Home", 116: "Page Up", 117: "Forward Delete", 119: "End",
             121: "Page Down", 123: "←", 124: "→", 125: "↓", 126: "↑",
         ]
-        let flags = NSEvent.ModifierFlags(rawValue: modifiers)
-        let prefix =
-            (flags.contains(.control) ? "⌃" : "") + (flags.contains(.option) ? "⌥" : "")
-            + (flags.contains(.shift) ? "⇧" : "") + (flags.contains(.command) ? "⌘" : "")
-        return prefix + (names[keyCode] ?? "Key \(keyCode)")
+        let modifierFlags = NSEvent.ModifierFlags(rawValue: modifiers)
+        let modifierSymbols =
+            (modifierFlags.contains(.control) ? "⌃" : "")
+            + (modifierFlags.contains(.option) ? "⌥" : "")
+            + (modifierFlags.contains(.shift) ? "⇧" : "")
+            + (modifierFlags.contains(.command) ? "⌘" : "")
+        return modifierSymbols + (keyNames[keyCode] ?? "Key \(keyCode)")
     }
+
     func matches(_ event: NSEvent) -> Bool {
         event.keyCode == keyCode
             && event.modifierFlags.intersection(Self.modifierMask).rawValue == normalized.modifiers

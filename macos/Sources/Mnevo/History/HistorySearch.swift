@@ -1,11 +1,13 @@
 import AppKit
 
 extension AppDelegate: NSSearchFieldDelegate {
+    // MARK: - Asynchronous history loading
+
     func reload(immediate: Bool = false) {
         closePreview()
         pendingSearch?.cancel()
         generation += 1
-        let version = generation
+        let requestGeneration = generation
         let query = search.stringValue
         let before = cursor
         requestedQuery = query
@@ -22,49 +24,57 @@ extension AppDelegate: NSSearchFieldDelegate {
                 MnevoError(message: "Search is limited to 1024 bytes. Try a few words instead."))
             return
         }
+
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             do {
                 let result = try self.storage.json(
                     "list-page", id: before, query: query, as: HistoryPage.self)
                 DispatchQueue.main.async { [self] in
-                    guard self.generation == version else { return }
-                    self.rows = result.entries
-                    self.hasMore = result.hasMore
-                    self.renderedQuery = query
-                    self.renderedCursor = before
-                    self.resultsReady = true
-                    self.resizeHistoryToContents()
-                    self.table.reloadData()
-                    self.emptyLabel.isHidden = !self.rows.isEmpty
-                    self.emptyLabel.stringValue =
-                        before > 0
-                        ? "No older items."
-                        : query.isEmpty
-                            ? (!self.recording && !self.preview
-                                ? "Recording is paused."
-                                : "Copy text, an image or a file to start.")
-                            : "No matching items."
-                    if !self.rows.isEmpty {
-                        self.table.selectRowIndexes(
-                            IndexSet(integer: 0), byExtendingSelection: false)
-                    }
-                    self.updateHistoryStatus()
-                    if self.copyAfterSearch {
-                        self.copyAfterSearch = false
-                        self.copySelected(nil)
-                    }
+                    guard self.generation == requestGeneration else { return }
+                    self.presentHistoryPage(result, query: query, before: before)
                 }
             } catch {
                 DispatchQueue.main.async {
-                    guard self.generation == version else { return }
+                    guard self.generation == requestGeneration else { return }
                     self.showHistoryLoadError(error)
                 }
             }
         }
+
         pendingSearch = work
         storageQueue.asyncAfter(deadline: .now() + (immediate ? 0 : 0.12), execute: work)
     }
+
+    private func presentHistoryPage(_ page: HistoryPage, query: String, before: Int64) {
+        rows = page.entries
+        hasMore = page.hasMore
+        renderedQuery = query
+        renderedCursor = before
+        resultsReady = true
+        resizeHistoryToContents()
+        table.reloadData()
+        emptyLabel.isHidden = !rows.isEmpty
+        emptyLabel.stringValue =
+            before > 0
+            ? "No older items."
+            : query.isEmpty
+                ? (!recording && !preview
+                    ? "Recording is paused."
+                    : "Copy text, an image or a file to start.")
+                : "No matching items."
+        if !rows.isEmpty {
+            table.selectRowIndexes(
+                IndexSet(integer: 0), byExtendingSelection: false)
+        }
+        updateHistoryStatus()
+        if copyAfterSearch {
+            copyAfterSearch = false
+            copySelected(nil)
+        }
+    }
+
+    // MARK: - Error recovery
 
     func showHistoryLoadError(_ error: Error) {
         rows = []
@@ -91,6 +101,8 @@ extension AppDelegate: NSSearchFieldDelegate {
         copyAfterSearch = false
         reload(immediate: true)
     }
+
+    // MARK: - Search-field events
 
     @objc func searchChanged(_ sender: Any?) {
         guard search.stringValue != requestedQuery else { return }

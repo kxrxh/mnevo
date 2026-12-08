@@ -1,6 +1,8 @@
 import AppKit
 
 extension SettingsWindowController {
+    // MARK: - Tab selection
+
     var isStorageTabSelected: Bool {
         guard let tabs = window?.contentViewController as? NSTabViewController,
             tabs.tabViewItems.indices.contains(tabs.selectedTabViewItemIndex)
@@ -25,6 +27,8 @@ extension SettingsWindowController {
         }
     }
 
+    // MARK: - Usage and operation state
+
     func updateStorageUsage(_ usage: StorageUsage) {
         func bytes(_ value: Int64) -> String {
             ByteCountFormatter.string(fromByteCount: value, countStyle: .file)
@@ -48,51 +52,65 @@ extension SettingsWindowController {
             historyLimitField.stringValue = String(settings.historyLimit)
             displayedHistoryLimit = settings.historyLimit
         }
+
         storageBusy = busy
         for control in storageControls { control.isEnabled = !busy }
         for button in resetButtons { button.isEnabled = !busy }
+
         storageStatus.stringValue = error ?? message
         storageStatus.textColor = error == nil ? .secondaryLabelColor : .systemRed
         storageStatus.isHidden = storageStatus.stringValue.isEmpty
+
         if error != nil && isStorageTabSelected {
             window?.contentView?.layoutSubtreeIfNeeded()
             storageStatus.scrollToVisible(storageStatus.bounds)
         }
     }
 
+    // MARK: - Page construction
+
     func storagePage() -> NSViewController {
-        let disk = storageMetric("Disk space", key: "storageDiskBytes")
-        disk.toolTip = "Total space used by history, previews and search data."
-        let metrics = NSStackView(views: [disk, storageMetric("Saved items", key: "storageCount")])
-        metrics.distribution = .fillEqually
-        metrics.spacing = 24
+        let diskMetric = storageMetric("Disk space", key: "storageDiskBytes")
+        diskMetric.toolTip = "Total space used by history, previews and search data."
+        let usageMetrics = NSStackView(views: [
+            diskMetric, storageMetric("Saved items", key: "storageCount"),
+        ])
+        usageMetrics.distribution = .fillEqually
+        usageMetrics.spacing = 24
+
         historyLimitField.identifier = NSUserInterfaceItemIdentifier("historyLimit")
         historyLimitField.setAccessibilityLabel("Maximum history items")
         historyLimitField.placeholderString = "0 for Unlimited"
         historyLimitField.font = .systemFont(ofSize: 13)
         historyLimitField.widthAnchor.constraint(equalToConstant: 96).isActive = true
         storageControls.append(historyLimitField)
-        let apply = storageButton(
+        let applyButton = storageButton(
             "Apply", key: "applyHistoryLimit", action: #selector(applyHistoryLimit))
-        let limit = NSStackView(views: [label("Maximum items"), NSView(), historyLimitField, apply])
-        limit.alignment = .centerY
-        limit.spacing = 12
-        let refresh = storageButton(
+        let historyLimitControls = NSStackView(views: [
+            label("Maximum items"), NSView(), historyLimitField, applyButton,
+        ])
+        historyLimitControls.alignment = .centerY
+        historyLimitControls.spacing = 12
+
+        let refreshButton = storageButton(
             "Refresh", key: "refreshStorage", action: #selector(refreshStorage))
-        let reveal = storageButton(
+        let revealButton = storageButton(
             "Show in Finder", key: "revealStorage", action: #selector(revealStorage))
-        let usageActions = NSStackView(views: [refresh, reveal, NSView()])
+        let usageActions = NSStackView(views: [refreshButton, revealButton, NSView()])
         usageActions.spacing = 8
-        let compact = storageButton(
+
+        let compactButton = storageButton(
             "Free Up Space", key: "compactStorage", action: #selector(compactStorage))
-        let clear = storageButton(
+        let clearButton = storageButton(
             "Clear History…", key: "clearStorage", action: #selector(clearStorage))
+
         storageStatus.font = .systemFont(ofSize: 12)
         storageStatus.identifier = NSUserInterfaceItemIdentifier("storageStatus")
         storageStatus.isHidden = true
+
         return page(
             [
-                group([metrics, usageActions]),
+                group([usageMetrics, usageActions]),
                 separator(),
                 group(
                     [
@@ -104,18 +122,20 @@ extension SettingsWindowController {
                 separator(),
                 group([
                     heading("History limit"),
-                    limit,
+                    historyLimitControls,
                     label("0 = unlimited. Oldest items are removed first.", secondary: true),
                 ]),
                 separator(),
                 group([
                     heading("Cleanup"),
-                    storageActionRow(compact, note: "Keeps all saved items."),
-                    storageActionRow(clear, note: "Deletes all saved items."),
+                    storageActionRow(compactButton, note: "Keeps all saved items."),
+                    storageActionRow(clearButton, note: "Deletes all saved items."),
                 ]),
                 storageStatus,
             ], key: "storage", spacing: 12)
     }
+
+    // MARK: - Actions
 
     @objc func applyHistoryLimit() {
         guard !storageBusy else { return }
@@ -125,6 +145,7 @@ extension SettingsWindowController {
                 false, error: "Enter a whole number from 0 to 1,000,000. Use 0 for Unlimited.")
             return
         }
+
         storageStatus.stringValue = ""
         storageStatus.isHidden = true
         onApplyHistoryLimit?(limit)
@@ -146,6 +167,8 @@ extension SettingsWindowController {
         onClearStorage?()
     }
 
+    // MARK: - Control refresh and layout helpers
+
     func refreshStorageLimit() {
         if displayedHistoryLimit != settings.historyLimit {
             historyLimitField.stringValue = String(settings.historyLimit)
@@ -160,6 +183,7 @@ extension SettingsWindowController {
         storageValues[key] = field
         return field
     }
+
     private func storageButton(_ title: String, key: String, action: Selector) -> NSButton {
         let button = NSButton(title: title, target: self, action: action)
         button.bezelStyle = .rounded
@@ -168,12 +192,14 @@ extension SettingsWindowController {
         storageControls.append(button)
         return button
     }
+
     private func storageMetric(_ title: String, key: String) -> NSView {
         let field = storageValue(key)
         field.font = .monospacedDigitSystemFont(ofSize: 24, weight: .medium)
         field.maximumNumberOfLines = 1
         return group([label(title, secondary: true), field], spacing: 4)
     }
+
     private func storageDetail(_ title: String, key: String) -> NSView {
         let field = storageValue(key)
         field.alignment = .right
@@ -185,6 +211,7 @@ extension SettingsWindowController {
         line.spacing = 16
         return line
     }
+
     private func storageActionRow(_ button: NSButton, note: String) -> NSView {
         button.widthAnchor.constraint(equalToConstant: 132).isActive = true
         let line = NSStackView(views: [button, label(note, secondary: true)])

@@ -1,14 +1,22 @@
 import Foundation
 import MnevoCore
 
-private struct PrunePlan: Decodable { let deleteCount: Int64 }
-private struct PruneResult: Decodable { let deletedCount: Int64 }
+private struct PrunePlan: Decodable {
+    let deleteCount: Int64
+}
+
+private struct PruneResult: Decodable {
+    let deletedCount: Int64
+}
 
 // All access is confined to the application's one storage queue.
 final class Storage {
+    // MARK: - Connection lifetime
+
     private let handle: UnsafeMutableRawPointer
     let path: String
     private(set) var historyLimit = 0
+
     init(path: String) throws {
         guard let handle = ck_open(path) else {
             throw MnevoError(message: String(cString: ck_error()))
@@ -16,21 +24,25 @@ final class Storage {
         self.handle = handle
         self.path = path
     }
+
     deinit { ck_close(handle) }
-    private func require(_ ok: Bool) throws {
-        guard ok else { throw MnevoError(message: String(cString: ck_error())) }
-    }
+
+    // MARK: - Retention and disk usage
+
     func removalsForLimit(_ limit: Int) throws -> Int64 {
         try json("prune-plan", id: Int64(limit), as: PrunePlan.self).deleteCount
     }
+
     @discardableResult func setHistoryLimit(_ limit: Int) throws -> Int64 {
         let result = try json("prune", id: Int64(limit), as: PruneResult.self)
         historyLimit = limit
         return result.deletedCount
     }
+
     func compact() throws {
         let _: [String: Bool] = try json("compact", as: [String: Bool].self)
     }
+
     func usage() throws -> StorageUsage {
         let stats = try json("stats", as: Statistics.self)
         var diskBytes: Int64 = 0
@@ -49,8 +61,12 @@ final class Storage {
             count: stats.count, rawBytes: stats.rawBytes, storedBytes: stats.storedBytes,
             diskBytes: diskBytes)
     }
+
+    // MARK: - Capture transaction
+
     func save(_ capture: ClipboardCapture) throws {
         try require(ck_begin(handle, capture.title, capture.kind) == 1)
+
         do {
             for format in capture.formats {
                 let result = format.data.withUnsafeBytes { bytes in
@@ -60,6 +76,7 @@ final class Storage {
                 }
                 try require(result == 1)
             }
+
             if let thumbnail = capture.thumbnail {
                 let result = thumbnail.withUnsafeBytes { bytes in
                     ck_set_thumbnail(
@@ -67,6 +84,7 @@ final class Storage {
                 }
                 try require(result == 1)
             }
+
             if let preview = capture.preview {
                 let result = preview.withUnsafeBytes { bytes in
                     ck_set_preview(
@@ -75,18 +93,24 @@ final class Storage {
                 }
                 try require(result == 1)
             }
+
             try require(ck_commit(handle) > 0)
         } catch {
             _ = ck_abort(handle)
             throw error
         }
+
         if historyLimit > 0 {
             let _: PruneResult = try json("prune", id: Int64(historyLimit), as: PruneResult.self)
         }
     }
-    func json<T: Decodable>(_ op: String, id: Int64 = 0, query: String = "", as: T.Type) throws -> T
+
+    // MARK: - Readback and C buffer ownership
+
+    func json<T: Decodable>(_ operation: String, id: Int64 = 0, query: String = "", as: T.Type)
+        throws -> T
     {
-        guard let pointer = ck_json(handle, op, id, query) else {
+        guard let pointer = ck_json(handle, operation, id, query) else {
             throw MnevoError(message: String(cString: ck_error()))
         }
         defer { ck_string_free(pointer) }
@@ -95,22 +119,32 @@ final class Storage {
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         return try decoder.decode(T.self, from: data)
     }
+
     func data(_ id: Int64, item: UInt32, kind: String) throws -> Data {
         var size = 0
         guard let bytes = ck_read(handle, id, item, kind, &size) else {
             throw MnevoError(message: String(cString: ck_error()))
         }
+        // Data releases the original Rust allocation instead of copying a large payload.
         return Data(
             bytesNoCopy: bytes, count: size,
-            deallocator: .custom { p, count in
-                ck_bytes_free(p.assumingMemoryBound(to: UInt8.self), count)
+            deallocator: .custom { pointer, byteCount in
+                ck_bytes_free(pointer.assumingMemoryBound(to: UInt8.self), byteCount)
             })
     }
+
     func load(_ id: Int64) throws -> [ClipboardFormat] {
-        let reps = try json("representations", id: id, as: [Representation].self)
-        return try reps.map { rep in
+        let representations = try json("representations", id: id, as: [Representation].self)
+        return try representations.map { representation in
             ClipboardFormat(
-                item: rep.item, kind: rep.kind, data: try data(id, item: rep.item, kind: rep.kind))
+                item: representation.item, kind: representation.kind,
+                data: try data(id, item: representation.item, kind: representation.kind))
         }
+    }
+
+    // MARK: - Core error conversion
+
+    private func require(_ ok: Bool) throws {
+        guard ok else { throw MnevoError(message: String(cString: ck_error())) }
     }
 }

@@ -24,6 +24,7 @@ fn paging_json_reports_more_without_changing_legacy_list_shape() {
         unsafe { ck_string_free(pointer) };
         value
     };
+
     let first = call("list-page", 0);
     let entries = first["entries"].as_array().unwrap();
     assert_eq!(entries.len(), 50);
@@ -58,13 +59,15 @@ fn maintenance_json_dispatch_returns_counts_and_rejects_negative_limits() {
         unsafe { ck_string_free(pointer) };
         value
     };
+
     assert_eq!(call("prune-plan", 1), serde_json::json!({"delete_count":1}));
     assert_eq!(s.list("", 0).unwrap().len(), 2);
     assert_eq!(call("prune", 1), serde_json::json!({"deleted_count":1}));
     assert_eq!(s.list("", 0).unwrap().len(), 1);
     assert_eq!(call("compact", 0), serde_json::json!({"ok":true}));
-    let op = CString::new("prune").unwrap();
-    assert!(unsafe { ck_json(handle, op.as_ptr(), -1, query.as_ptr()) }.is_null());
+
+    let operation = CString::new("prune").unwrap();
+    assert!(unsafe { ck_json(handle, operation.as_ptr(), -1, query.as_ptr()) }.is_null());
     assert!(unsafe { CStr::from_ptr(ck_error()) }
         .to_string_lossy()
         .contains("negative"));

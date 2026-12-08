@@ -1,48 +1,61 @@
+//! Checks embedded SQL against fresh and migrated in-memory schemas during every build.
+
 use rusqlite::Connection;
 use std::{error::Error, fs, path::Path};
-
-fn run(db: &Connection, path: &Path) -> Result<(), Box<dyn Error>> {
-    db.execute_batch(&fs::read_to_string(path)?)
-        .map_err(|error| format!("{}: {error}", path.display()))?;
-    Ok(())
-}
-
-fn check_queries(db: &Connection, directory: &Path) -> Result<(), Box<dyn Error>> {
-    let mut paths = fs::read_dir(directory)?
-        .map(|entry| entry.map(|entry| entry.path()))
-        .collect::<Result<Vec<_>, _>>()?;
-    paths.sort();
-    for path in paths {
-        if path.is_dir() {
-            check_queries(db, &path)?;
-        } else if path.extension().is_some_and(|extension| extension == "sql") {
-            db.prepare(&fs::read_to_string(&path)?)
-                .map_err(|error| format!("{}: {error}", path.display()))?;
-        }
-    }
-    Ok(())
-}
 
 fn main() -> Result<(), Box<dyn Error>> {
     println!("cargo:rerun-if-changed=sql");
     println!("cargo:rerun-if-changed=tests/fixtures/legacy_previews.sql");
 
     // Use the bundled SQLite version, never a developer's history database.
-    let db = Connection::open_in_memory()?;
-    run(&db, Path::new("sql/schema.sql"))?;
-    check_queries(&db, Path::new("sql/queries"))?;
-    run(&db, Path::new("sql/scripts/capture/begin.sql"))?;
-    run(&db, Path::new("sql/scripts/capture/abort.sql"))?;
-    run(&db, Path::new("sql/scripts/capture/begin.sql"))?;
-    run(&db, Path::new("sql/scripts/capture/commit.sql"))?;
-    run(&db, Path::new("sql/scripts/maintenance/vacuum.sql"))?;
-    run(&db, Path::new("sql/migrations/compact_search.sql"))?;
-    check_queries(&db, Path::new("sql/queries"))?;
+    let database = Connection::open_in_memory()?;
+    execute_script(&database, Path::new("sql/schema.sql"))?;
+    validate_queries(&database, Path::new("sql/queries"))?;
 
-    let legacy = Connection::open_in_memory()?;
-    run(&legacy, Path::new("tests/fixtures/legacy_previews.sql"))?;
-    run(&legacy, Path::new("sql/migrations/preview_codec.sql"))?;
-    run(&legacy, Path::new("sql/schema.sql"))?;
-    check_queries(&legacy, Path::new("sql/queries"))?;
+    execute_script(&database, Path::new("sql/scripts/capture/begin.sql"))?;
+    execute_script(&database, Path::new("sql/scripts/capture/abort.sql"))?;
+    execute_script(&database, Path::new("sql/scripts/capture/begin.sql"))?;
+    execute_script(&database, Path::new("sql/scripts/capture/commit.sql"))?;
+
+    execute_script(&database, Path::new("sql/scripts/maintenance/vacuum.sql"))?;
+    execute_script(&database, Path::new("sql/migrations/compact_search.sql"))?;
+    validate_queries(&database, Path::new("sql/queries"))?;
+
+    let legacy_database = Connection::open_in_memory()?;
+    execute_script(
+        &legacy_database,
+        Path::new("tests/fixtures/legacy_previews.sql"),
+    )?;
+    execute_script(
+        &legacy_database,
+        Path::new("sql/migrations/preview_codec.sql"),
+    )?;
+    execute_script(&legacy_database, Path::new("sql/schema.sql"))?;
+    validate_queries(&legacy_database, Path::new("sql/queries"))?;
+    Ok(())
+}
+
+fn execute_script(database: &Connection, path: &Path) -> Result<(), Box<dyn Error>> {
+    database
+        .execute_batch(&fs::read_to_string(path)?)
+        .map_err(|error| format!("{}: {error}", path.display()))?;
+    Ok(())
+}
+
+fn validate_queries(database: &Connection, directory: &Path) -> Result<(), Box<dyn Error>> {
+    let mut paths = fs::read_dir(directory)?
+        .map(|entry| entry.map(|entry| entry.path()))
+        .collect::<Result<Vec<_>, _>>()?;
+    paths.sort();
+
+    for path in paths {
+        if path.is_dir() {
+            validate_queries(database, &path)?;
+        } else if path.extension().is_some_and(|extension| extension == "sql") {
+            database
+                .prepare(&fs::read_to_string(&path)?)
+                .map_err(|error| format!("{}: {error}", path.display()))?;
+        }
+    }
     Ok(())
 }

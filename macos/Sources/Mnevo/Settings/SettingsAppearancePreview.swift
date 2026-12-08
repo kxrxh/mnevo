@@ -9,6 +9,8 @@ final class SettingsAppearancePreview: NSView {
     private let shortcut = NSTextField(labelWithString: "⌘ 1")
     private let other = NSTextField(labelWithString: "Text, images and files")
 
+    // MARK: - Sample layout
+
     init() {
         super.init(frame: .zero)
         identifier = NSUserInterfaceItemIdentifier("appearancePreview")
@@ -18,11 +20,13 @@ final class SettingsAppearancePreview: NSView {
         surface.frame = bounds
         surface.autoresizingMask = [.width, .height]
         addSubview(surface)
+
         icon.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)
         let header = NSStackView(views: [icon, search])
         header.spacing = 6
         icon.widthAnchor.constraint(equalToConstant: 14).isActive = true
         icon.heightAnchor.constraint(equalToConstant: 14).isActive = true
+
         selection.wantsLayer = true
         selection.layer?.cornerRadius = 7
         title.identifier = NSUserInterfaceItemIdentifier("appearancePreviewTitle")
@@ -42,6 +46,7 @@ final class SettingsAppearancePreview: NSView {
             shortcut.trailingAnchor.constraint(equalTo: selection.trailingAnchor, constant: -10),
             shortcut.centerYAnchor.constraint(equalTo: selection.centerYAnchor),
         ])
+
         let stack = NSStackView(views: [header, selection, other])
         stack.orientation = .vertical
         stack.alignment = .leading
@@ -60,7 +65,10 @@ final class SettingsAppearancePreview: NSView {
         }
         heightAnchor.constraint(equalToConstant: 112).isActive = true
     }
+
     required init?(coder: NSCoder) { nil }
+
+    // MARK: - Live appearance
 
     func apply(_ settings: AppSettings) {
         surface.apply(settings)
@@ -68,11 +76,13 @@ final class SettingsAppearancePreview: NSView {
         surface.effectiveAppearance.performAsCurrentDrawingAppearance {
             surface.layer?.borderColor = NSColor.separatorColor.cgColor
         }
+
         search.font = .systemFont(ofSize: CGFloat(settings.fontSize))
         search.textColor = settings.secondaryTextColor
         icon.contentTintColor = settings.secondaryTextColor
         other.font = .systemFont(ofSize: CGFloat(settings.fontSize))
         other.textColor = settings.bodyColor
+
         selection.layer?.backgroundColor = settings.accentColor.cgColor
         title.font = .systemFont(ofSize: CGFloat(settings.fontSize))
         shortcut.font = .systemFont(ofSize: CGFloat(settings.fontSize - 1), weight: .medium)

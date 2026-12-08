@@ -6,13 +6,19 @@ final class PreviewPane: NSPanel {
     let text = NSTextView()
     let scroll = NSScrollView()
     let details = NSTextField(wrappingLabelWithString: "")
+
     var onEscape: (() -> Void)?
+
+    // MARK: - Window lifecycle
+
     override var canBecomeKey: Bool { true }
+
     override func cancelOperation(_ sender: Any?) {
         let owner = parent
         onEscape?()
         owner?.makeKeyAndOrderFront(nil)
     }
+
     init() {
         super.init(
             contentRect: NSRect(x: 0, y: 0, width: 400, height: 480),
@@ -28,12 +34,14 @@ final class PreviewPane: NSPanel {
         contentView = surface
         surface.apply(AppSettings())
         let content = surface.content
+
         image.imageScaling = .scaleProportionallyDown
         image.imageAlignment = .alignTop
         // The image must shrink inside the pane rather than enlarge its window.
         image.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         image.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
         image.setAccessibilityLabel("Image preview")
+
         text.isEditable = false
         text.isSelectable = true
         text.isRichText = false
@@ -46,15 +54,18 @@ final class PreviewPane: NSPanel {
         text.autoresizingMask = [.width]
         text.textContainer?.widthTracksTextView = true
         text.setAccessibilityLabel("Text preview")
+
         scroll.documentView = text
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
         scroll.autohidesScrollers = true
+
         details.font = .systemFont(ofSize: 12)
         details.textColor = .secondaryLabelColor
         details.maximumNumberOfLines = 3
         details.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         details.setContentCompressionResistancePriority(.required, for: .vertical)
+
         let separator = NSBox()
         separator.boxType = .separator
         for view in [image, scroll, separator, details] {
@@ -78,6 +89,9 @@ final class PreviewPane: NSPanel {
             details.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -8),
         ])
     }
+
+    // MARK: - Content and appearance
+
     func applyAppearance(_ settings: AppSettings) {
         appearance = settings.nsAppearance
         surface.apply(settings)
@@ -85,9 +99,11 @@ final class PreviewPane: NSPanel {
         text.textColor = settings.bodyColor
         details.textColor = settings.secondaryTextColor
     }
+
     func show(entry: HistoryEntry, info: PreviewInfo?, bytes: Data?, beside parent: NSPanel) {
         image.image = nil
         text.string = ""
+
         let isImage = info?.kind == "image"
         image.isHidden = !isImage
         scroll.isHidden = isImage
@@ -97,13 +113,18 @@ final class PreviewPane: NSPanel {
             text.string = bytes.map { String(decoding: $0, as: UTF8.self) } ?? entry.title
         }
         text.scrollToBeginningOfDocument(nil)
-        let size = ByteCountFormatter.string(fromByteCount: entry.rawBytes, countStyle: .file)
-        let stored = ByteCountFormatter.string(fromByteCount: entry.storedBytes, countStyle: .file)
+
+        let originalSizeText = ByteCountFormatter.string(
+            fromByteCount: entry.rawBytes, countStyle: .file)
+        let storedSizeText = ByteCountFormatter.string(
+            fromByteCount: entry.storedBytes, countStyle: .file)
         details.stringValue =
-            "\(entry.kind) · \(size) (stored: \(stored))"
+            "\(entry.kind) · \(originalSizeText) (stored: \(storedSizeText))"
             + ((info?.detail.isEmpty ?? true) ? "" : "\n\(info?.detail ?? "")")
-        let screen = parent.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? parent.frame
-        let width = min(400, screen.width - 16)
+
+        let visibleFrame =
+            parent.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? parent.frame
+        let width = min(400, visibleFrame.width - 16)
         details.preferredMaxLayoutWidth = max(0, width - 32)
         var desiredHeight = max(480, parent.frame.height)
         if isImage, let size = image.image?.size, size.width > 0, size.height > 0 {
@@ -111,18 +132,22 @@ final class PreviewPane: NSPanel {
             let footerHeight = ceil(details.intrinsicContentSize.height) + 1 + 8 + 8
             desiredHeight = max(480, 16 + ceil(size.height * scale) + 8 + footerHeight)
         }
-        let height = min(desiredHeight, screen.height - 16)
+        let height = min(desiredHeight, visibleFrame.height - 16)
         var x = parent.frame.minX - width - 8
-        if x < screen.minX + 8 { x = parent.frame.maxX + 8 }
-        x = max(screen.minX + 8, min(x, screen.maxX - width - 8))
-        let y = max(screen.minY + 8, min(parent.frame.maxY - height, screen.maxY - height - 8))
+        if x < visibleFrame.minX + 8 { x = parent.frame.maxX + 8 }
+        x = max(visibleFrame.minX + 8, min(x, visibleFrame.maxX - width - 8))
+        let y = max(
+            visibleFrame.minY + 8, min(parent.frame.maxY - height, visibleFrame.maxY - height - 8))
         setFrame(NSRect(x: x, y: y, width: width, height: height), display: true)
+
         if self.parent == nil { parent.addChildWindow(self, ordered: .above) }
         orderFront(nil)
     }
+
     func dismiss() {
         parent?.removeChildWindow(self)
         orderOut(nil)
+
         image.image = nil
         text.string = ""
     }

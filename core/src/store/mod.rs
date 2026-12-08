@@ -1,3 +1,5 @@
+//! One storage-queue-owned connection, with capture transactions kept separate from history reads.
+
 use rusqlite::Connection;
 use sha2::Sha256;
 
@@ -11,11 +13,11 @@ mod sql;
 
 const INCREMENTAL_BLOB_THRESHOLD: usize = 1024 * 1024;
 
-struct Pending {
+struct PendingCapture {
     id: i64,
-    hash: Sha256,
-    bytes: usize,
-    count: usize,
+    digest: Sha256,
+    raw_bytes: usize,
+    representation_count: usize,
     title: String,
 }
 
@@ -23,7 +25,7 @@ struct Pending {
 /// Keep all access to an instance on the same storage queue.
 pub struct Store {
     db: Connection,
-    pending: Option<Pending>,
+    pending: Option<PendingCapture>,
 }
 
 #[cfg(test)]

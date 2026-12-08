@@ -2,6 +2,8 @@ import AppKit
 import Carbon
 
 final class AppDelegate: NSObject {
+    // MARK: - Configuration and utility windows
+
     let clipboard: NSPasteboard
     let settingsStore: SettingsStore?
     var settings: AppSettings
@@ -9,6 +11,9 @@ final class AppDelegate: NSObject {
     var helpWindow: HelpWindowController?
     var openShortcutIssue: String?
     var captureIssue: String?
+
+    // MARK: - Application services
+
     let storageQueue = DispatchQueue(label: "dev.kxrxh.mnevo.storage", qos: .userInitiated)
     var storage: Storage!
     var statusItem: NSStatusItem!
@@ -16,6 +21,9 @@ final class AppDelegate: NSObject {
     var registeredShortcut: KeyboardShortcut?
     var eventHandler: EventHandlerRef?
     var timer: Timer?
+
+    // MARK: - History window controls
+
     var panel: NSPanel!
     var clearButton: NSButton?
     let search = NSSearchField()
@@ -24,6 +32,9 @@ final class AppDelegate: NSObject {
     let older = NSButton(title: "Older", target: nil, action: nil)
     let newest = NSButton(title: "Newest", target: nil, action: nil)
     let retryButton = NSButton(title: "Try Again", target: nil, action: nil)
+
+    // MARK: - History and capture state
+
     var hasMore = false
     var historyLoadFailed = false
     var requestedQuery: String?
@@ -43,15 +54,24 @@ final class AppDelegate: NSObject {
     var pendingSearch: DispatchWorkItem?
     var generation = 0
     var previousApp: NSRunningApplication?
+
+    // MARK: - Thumbnail cache
+
     let images = NSCache<NSNumber, NSImage>()
     var pendingImages: [Int64: Int] = [:]
     var imageGeneration = 0
+
+    // MARK: - Event monitors and menus
+
     var keyMonitor: Any?
     var accessibilityObserver: NSObjectProtocol?
     let emptyLabel = NSTextField(labelWithString: "Copy something to start your history.")
     let optionsButton = NSButton()
     let optionsMenu = NSMenu()
     let statusMenu = NSMenu(title: "Mnevo")
+
+    // MARK: - Hover preview
+
     var previewPane: PreviewPane?
     var pendingPreview: DispatchWorkItem?
     var previewGeneration = 0
@@ -59,12 +79,15 @@ final class AppDelegate: NSObject {
     var shownPreviewID: Int64?
     let preview = CommandLine.arguments.contains("--preview")
 
+    // MARK: - Lifetime
+
     init(clipboard: NSPasteboard = .general, settingsStore: SettingsStore? = nil) {
         self.clipboard = clipboard
         self.settingsStore = settingsStore
         self.settings = settingsStore?.value ?? AppSettings()
         super.init()
     }
+
     deinit {
         releaseHotkeys()
         if let accessibilityObserver {

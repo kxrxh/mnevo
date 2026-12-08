@@ -8,6 +8,8 @@ final class HelpWindowController: NSWindowController, NSWindowDelegate {
     var onClose: (() -> Void)?
     var onOpenSettings: (() -> Void)?
 
+    // MARK: - Guide content
+
     init(settings: AppSettings, recording: Bool = true) {
         let window = GuideWindow(
             contentRect: NSRect(x: 0, y: 0, width: 520, height: 540),
@@ -18,47 +20,6 @@ final class HelpWindowController: NSWindowController, NSWindowDelegate {
         super.init(window: window)
         window.delegate = self
 
-        func label(
-            _ text: String, size: CGFloat = 13, weight: NSFont.Weight = .regular,
-            secondary: Bool = false
-        ) -> NSTextField {
-            let field = NSTextField(wrappingLabelWithString: text)
-            field.font = .systemFont(ofSize: size, weight: weight)
-            field.textColor = secondary ? .secondaryLabelColor : .labelColor
-            return field
-        }
-        func vertical(_ views: [NSView], spacing: CGFloat) -> NSStackView {
-            let stack = NSStackView(views: views)
-            stack.orientation = .vertical
-            stack.alignment = .leading
-            stack.spacing = spacing
-            for view in views {
-                view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-            }
-            return stack
-        }
-        func step(_ symbol: String, _ title: String, _ detail: String, _ keys: String) -> NSView {
-            let icon = NSImageView(
-                image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage()
-            )
-            icon.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 17, weight: .regular)
-            icon.contentTintColor = .secondaryLabelColor
-            icon.widthAnchor.constraint(equalToConstant: 20).isActive = true
-            icon.heightAnchor.constraint(equalToConstant: 20).isActive = true
-            let text = vertical(
-                [label(title, weight: .semibold), label(detail, size: 12, secondary: true)],
-                spacing: 4)
-            text.setContentHuggingPriority(.defaultLow, for: .horizontal)
-            let shortcut = label(keys)
-            shortcut.font = .monospacedSystemFont(ofSize: 12, weight: .medium)
-            shortcut.alignment = .right
-            shortcut.widthAnchor.constraint(equalToConstant: 120).isActive = true
-            let row = NSStackView(views: [icon, text, shortcut])
-            row.distribution = .fill
-            row.alignment = .top
-            row.spacing = 12
-            return row
-        }
         let previewDetail: String
         if settings.hoverPreview {
             previewDetail =
@@ -66,10 +27,10 @@ final class HelpWindowController: NSWindowController, NSWindowDelegate {
         } else {
             previewDetail = "Select a row, then use the preview shortcut or More menu."
         }
-        let header = vertical(
+        let header = guideStack(
             [
-                label("Using Mnevo", size: 20, weight: .semibold),
-                label("Your clipboard history stays on this Mac.", size: 12, secondary: true),
+                guideLabel("Using Mnevo", size: 20, weight: .semibold),
+                guideLabel("Your clipboard history stays on this Mac.", size: 12, secondary: true),
             ], spacing: 6)
         let openKeys =
             settings.openShortcut?.displayName
@@ -78,21 +39,21 @@ final class HelpWindowController: NSWindowController, NSWindowDelegate {
             settings.openShortcut == nil && !settings.showMenuBarIcon
             ? "Reopen Mnevo from Finder to enable a shortcut in Settings."
             : "Type to search; press ↓ to browse results."
-        let steps = vertical(
+        let steps = guideStack(
             [
-                step(
+                guideStep(
                     "clipboard", "Copy as usual",
                     recording
                         ? "Text, images and file references are saved automatically."
                         : "Recording is paused. Use More → Resume Recording.", "⌘C"),
-                step("magnifyingglass", "Open and find", openDetail, openKeys),
-                step(
+                guideStep("magnifyingglass", "Open and find", openDetail, openKeys),
+                guideStep(
                     "arrow.turn.down.left", "Copy a saved item",
                     "Then use ⌘V in the app where you want to paste.", "Return · ⌘1–9"),
-                step(
+                guideStep(
                     "eye", "Preview an item", previewDetail,
                     settings.previewShortcut?.displayName ?? "More menu"),
-                step(
+                guideStep(
                     "gearshape", "Change settings", "Shortcuts, appearance, startup and storage.",
                     "⌘,"),
             ], spacing: 16)
@@ -102,12 +63,12 @@ final class HelpWindowController: NSWindowController, NSWindowDelegate {
         settingsButton.identifier = NSUserInterfaceItemIdentifier("guideOpenSettings")
         settingsButton.setContentHuggingPriority(.required, for: .horizontal)
         let footer = NSStackView(views: [
-            label("File references point to the original files.", size: 12, secondary: true),
+            guideLabel("File references point to the original files.", size: 12, secondary: true),
             settingsButton,
         ])
         footer.distribution = .fill
         footer.spacing = 16
-        let content = vertical([header, steps, footer], spacing: 22)
+        let content = guideStack([header, steps, footer], spacing: 22)
         content.translatesAutoresizingMaskIntoConstraints = false
         window.contentView!.addSubview(content)
         NSLayoutConstraint.activate([
@@ -121,7 +82,60 @@ final class HelpWindowController: NSWindowController, NSWindowDelegate {
         ])
         window.center()
     }
+
+    // MARK: - Window actions
+
     required init?(coder: NSCoder) { nil }
+
     @objc private func openSettings() { onOpenSettings?() }
+
     func windowWillClose(_ notification: Notification) { onClose?() }
+}
+
+// MARK: - Guide view builders
+
+private func guideLabel(
+    _ text: String, size: CGFloat = 13, weight: NSFont.Weight = .regular,
+    secondary: Bool = false
+) -> NSTextField {
+    let field = NSTextField(wrappingLabelWithString: text)
+    field.font = .systemFont(ofSize: size, weight: weight)
+    field.textColor = secondary ? .secondaryLabelColor : .labelColor
+    return field
+}
+
+private func guideStack(_ views: [NSView], spacing: CGFloat) -> NSStackView {
+    let stack = NSStackView(views: views)
+    stack.orientation = .vertical
+    stack.alignment = .leading
+    stack.spacing = spacing
+    for view in views {
+        view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+    }
+    return stack
+}
+
+private func guideStep(_ symbol: String, _ title: String, _ detail: String, _ keys: String)
+    -> NSView
+{
+    let icon = NSImageView(
+        image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage()
+    )
+    icon.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 17, weight: .regular)
+    icon.contentTintColor = .secondaryLabelColor
+    icon.widthAnchor.constraint(equalToConstant: 20).isActive = true
+    icon.heightAnchor.constraint(equalToConstant: 20).isActive = true
+    let text = guideStack(
+        [guideLabel(title, weight: .semibold), guideLabel(detail, size: 12, secondary: true)],
+        spacing: 4)
+    text.setContentHuggingPriority(.defaultLow, for: .horizontal)
+    let shortcut = guideLabel(keys)
+    shortcut.font = .monospacedSystemFont(ofSize: 12, weight: .medium)
+    shortcut.alignment = .right
+    shortcut.widthAnchor.constraint(equalToConstant: 120).isActive = true
+    let row = NSStackView(views: [icon, text, shortcut])
+    row.distribution = .fill
+    row.alignment = .top
+    row.spacing = 12
+    return row
 }

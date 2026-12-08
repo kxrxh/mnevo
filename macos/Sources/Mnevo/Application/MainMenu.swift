@@ -2,29 +2,30 @@ import AppKit
 
 extension AppDelegate {
     func installMainMenu() {
-        let menu = NSMenu()
+        let mainMenu = NSMenu()
         let appItem = NSMenuItem()
         let appMenu = NSMenu(title: "Mnevo")
-        let about = appMenu.addItem(
+        let aboutItem = appMenu.addItem(
             withTitle: "About Mnevo", action: #selector(about(_:)), keyEquivalent: "")
-        about.target = self
+        aboutItem.target = self
         appMenu.addItem(.separator())
         let settingsItem = appMenu.addItem(
             withTitle: "Settings…", action: #selector(openSettings(_:)), keyEquivalent: ",")
         settingsItem.target = self
         appMenu.addItem(.separator())
-        let quit = appMenu.addItem(
+        let quitItem = appMenu.addItem(
             withTitle: "Quit Mnevo", action: #selector(NSApplication.terminate(_:)),
             keyEquivalent: "q")
-        quit.target = NSApplication.shared
+        quitItem.target = NSApplication.shared
         appItem.submenu = appMenu
-        menu.addItem(appItem)
+        mainMenu.addItem(appItem)
+
         let editItem = NSMenuItem()
         let editMenu = NSMenu(title: "Edit")
         editMenu.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
-        let redo = editMenu.addItem(
+        let redoItem = editMenu.addItem(
             withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "z")
-        redo.keyEquivalentModifierMask = [.command, .shift]
+        redoItem.keyEquivalentModifierMask = [.command, .shift]
         editMenu.addItem(.separator())
         editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
         editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
@@ -34,25 +35,30 @@ extension AppDelegate {
         editMenu.addItem(
             withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         editItem.submenu = editMenu
-        menu.addItem(editItem)
+        mainMenu.addItem(editItem)
+
         let windowItem = NSMenuItem()
         let windowMenu = NSMenu(title: "Window")
-        let close = windowMenu.addItem(
+        let closeItem = windowMenu.addItem(
             withTitle: "Close Window", action: #selector(closeFrontWindow(_:)), keyEquivalent: "w")
-        close.target = self
+        closeItem.target = self
         windowItem.submenu = windowMenu
-        menu.addItem(windowItem)
+        mainMenu.addItem(windowItem)
+
         let helpItem = NSMenuItem()
         let helpMenu = NSMenu(title: "Help")
-        let guide = helpMenu.addItem(
+        let guideItem = helpMenu.addItem(
             withTitle: "Mnevo Quick Guide", action: #selector(openGuide(_:)), keyEquivalent: "")
-        guide.target = self
+        guideItem.target = self
         helpItem.submenu = helpMenu
-        menu.addItem(helpItem)
+        mainMenu.addItem(helpItem)
+
         NSApplication.shared.windowsMenu = windowMenu
         NSApplication.shared.helpMenu = helpMenu
-        NSApplication.shared.mainMenu = menu
+        NSApplication.shared.mainMenu = mainMenu
     }
+
+    // MARK: - Window focus
 
     @objc func closeFrontWindow(_ sender: Any?) {
         guard NSApplication.shared.modalWindow == nil, let window = NSApplication.shared.keyWindow

@@ -10,22 +10,28 @@ final class HistoryPanel: NSPanel {
         let y = min(max(point.y - fitted.height, area.minY), area.maxY - fitted.height)
         return NSRect(origin: NSPoint(x: x, y: y), size: fitted)
     }
+
     var onHide: (() -> Void)?
+
     override func orderOut(_ sender: Any?) {
         onHide?()
         super.orderOut(sender)
     }
+
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
+
     override func cancelOperation(_ sender: Any?) { orderOut(nil) }
 }
 
 final class SelectionRow: NSTableRowView {
     var selectionColor = NSColor(calibratedRed: 0.10, green: 0.40, blue: 0.82, alpha: 1)
+
     // The custom selection fill stays visible while the search field has focus.
     override var interiorBackgroundStyle: NSView.BackgroundStyle {
         isSelected && selectionHighlightStyle != .none ? .emphasized : .normal
     }
+
     override func drawSelection(in dirtyRect: NSRect) {
         guard selectionHighlightStyle != .none else { return }
         selectionColor.setFill()
@@ -40,18 +46,23 @@ final class ClipCell: NSTableCellView {
     var selectionInk: NSColor = .white
     var bodyInk: NSColor = .labelColor
     var secondaryInk: NSColor = .secondaryLabelColor
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if window == nil { thumbnailView.image = nil }
     }
+
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         titleLabel.font = .systemFont(ofSize: 14)
         titleLabel.lineBreakMode = .byTruncatingMiddle
+
         shortcutLabel.font = .systemFont(ofSize: 13, weight: .medium)
         shortcutLabel.alignment = .right
+
         thumbnailView.imageScaling = .scaleProportionallyDown
         thumbnailView.imageAlignment = .alignLeft
+
         for view in [titleLabel, shortcutLabel, thumbnailView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
@@ -69,10 +80,13 @@ final class ClipCell: NSTableCellView {
             thumbnailView.widthAnchor.constraint(equalToConstant: 150),
             thumbnailView.heightAnchor.constraint(equalToConstant: 52),
         ])
+
         textField = titleLabel
         imageView = thumbnailView
     }
+
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
     override var backgroundStyle: NSView.BackgroundStyle {
         didSet {
             let selected = backgroundStyle == .emphasized
@@ -80,6 +94,7 @@ final class ClipCell: NSTableCellView {
             shortcutLabel.textColor = selected ? selectionInk : secondaryInk
         }
     }
+
     func configure(_ entry: HistoryEntry, shortcut: Int, image: NSImage?, settings: AppSettings) {
         selectionInk = settings.accentColor.mnevoContrastingText
         bodyInk = settings.bodyColor
@@ -87,9 +102,11 @@ final class ClipCell: NSTableCellView {
         thumbnailView.contentTintColor = bodyInk
         titleLabel.font = .systemFont(ofSize: CGFloat(settings.fontSize))
         shortcutLabel.font = .systemFont(ofSize: CGFloat(settings.fontSize - 1), weight: .medium)
+
         let selected = backgroundStyle == .emphasized
         titleLabel.textColor = selected ? selectionInk : bodyInk
         shortcutLabel.textColor = selected ? selectionInk : secondaryInk
+
         titleLabel.stringValue = entry.title.isEmpty ? entry.kind : entry.title
         titleLabel.isHidden = entry.hasThumbnail && settings.showThumbnails
         thumbnailView.isHidden = !entry.hasThumbnail || !settings.showThumbnails

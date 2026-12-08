@@ -1,40 +1,51 @@
 import AppKit
 
 extension SettingsWindowController {
+    // MARK: - Page construction
+
     func appearancePage() -> NSViewController {
         themePopup.addItems(withTitles: ["System", "Light", "Dark"])
         themePopup.identifier = NSUserInterfaceItemIdentifier("theme")
         themePopup.target = self
         themePopup.action = #selector(pickTheme(_:))
+
         surfacePopup.addItems(withTitles: ["Solid", "Frosted", "Liquid Glass"])
         surfacePopup.identifier = NSUserInterfaceItemIdentifier("surface")
         surfacePopup.target = self
         surfacePopup.action = #selector(pickSurface(_:))
         surfacePopup.toolTip =
             "Liquid Glass uses macOS 26 or later; earlier versions use Frosted. Reduce Transparency uses Solid."
-        let custom = checkbox("Custom color", key: "useCustomBackground")
-        custom.toolTip = "Use a custom background for Solid or a tint for Frosted and Liquid Glass."
-        let background = NSColorWell()
-        background.identifier = NSUserInterfaceItemIdentifier("backgroundHex")
-        background.target = self
-        background.action = #selector(pickColor(_:))
-        background.setAccessibilityLabel("Background color")
-        background.widthAnchor.constraint(equalToConstant: 48).isActive = true
-        colorWells["backgroundHex"] = background
-        let backgroundGroup = NSStackView(views: [custom, NSView(), background])
+
+        let customBackgroundCheckbox = checkbox("Custom color", key: "useCustomBackground")
+        customBackgroundCheckbox.toolTip =
+            "Use a custom background for Solid or a tint for Frosted and Liquid Glass."
+        let backgroundColorWell = NSColorWell()
+        backgroundColorWell.identifier = NSUserInterfaceItemIdentifier("backgroundHex")
+        backgroundColorWell.target = self
+        backgroundColorWell.action = #selector(pickColor(_:))
+        backgroundColorWell.setAccessibilityLabel("Background color")
+        backgroundColorWell.widthAnchor.constraint(equalToConstant: 48).isActive = true
+
+        colorWells["backgroundHex"] = backgroundColorWell
+        let backgroundGroup = NSStackView(views: [
+            customBackgroundCheckbox, NSView(), backgroundColorWell,
+        ])
         backgroundGroup.spacing = 8
-        let accent = NSColorWell()
-        accent.identifier = NSUserInterfaceItemIdentifier("accentHex")
-        accent.target = self
-        accent.action = #selector(pickColor(_:))
-        accent.setAccessibilityLabel("Selection color")
-        colorWells["accentHex"] = accent
-        let accentGroup = NSStackView(views: [accent, NSView()])
-        accent.widthAnchor.constraint(equalToConstant: 48).isActive = true
+
+        let accentColorWell = NSColorWell()
+        accentColorWell.identifier = NSUserInterfaceItemIdentifier("accentHex")
+        accentColorWell.target = self
+        accentColorWell.action = #selector(pickColor(_:))
+        accentColorWell.setAccessibilityLabel("Selection color")
+        colorWells["accentHex"] = accentColorWell
+        let accentGroup = NSStackView(views: [accentColorWell, NSView()])
+        accentColorWell.widthAnchor.constraint(equalToConstant: 48).isActive = true
+
         surfaceNote.identifier = NSUserInterfaceItemIdentifier("surfaceNote")
         surfaceNote.font = .systemFont(ofSize: 12)
         surfaceNote.textColor = .secondaryLabelColor
         surfaceNote.isHidden = true
+
         return page(
             [
                 group([heading("Preview"), appearancePreview]),
@@ -65,6 +76,8 @@ extension SettingsWindowController {
             ], key: "appearance", spacing: 12)
     }
 
+    // MARK: - Live preview
+
     func refreshAppearancePreview() {
         appearancePreview.apply(settings)
         if NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency {
@@ -80,6 +93,8 @@ extension SettingsWindowController {
         }
         surfaceNote.isHidden = surfaceNote.stringValue.isEmpty
     }
+
+    // MARK: - Actions and control refresh
 
     @objc func pickTheme(_ sender: NSPopUpButton) {
         var candidate = settings
@@ -101,6 +116,7 @@ extension SettingsWindowController {
             Int((min(1, max(0, rgb.greenComponent)) * 255).rounded()),
             Int((min(1, max(0, rgb.blueComponent)) * 255).rounded())
         )
+
         var candidate = settings
         if sender.identifier?.rawValue == "backgroundHex" {
             candidate.backgroundHex = hex
@@ -113,6 +129,7 @@ extension SettingsWindowController {
     func refreshAppearanceControls() {
         themePopup.selectItem(at: AppTheme.allCases.firstIndex(of: settings.theme) ?? 0)
         surfacePopup.selectItem(at: SurfaceStyle.allCases.firstIndex(of: settings.surface) ?? 0)
+
         let values = [
             ("opacity", settings.opacity),
             ("cornerRadius", settings.cornerRadius),
@@ -129,6 +146,7 @@ extension SettingsWindowController {
         colorWells["backgroundHex"]?.isEnabled = settings.useCustomBackground
         colorWells["backgroundHex"]?.color = settingsColor(settings.backgroundHex)
         colorWells["accentHex"]?.color = settingsColor(settings.accentHex)
+
         switch settings.theme {
         case .system: window?.appearance = nil
         case .light: window?.appearance = NSAppearance(named: .aqua)

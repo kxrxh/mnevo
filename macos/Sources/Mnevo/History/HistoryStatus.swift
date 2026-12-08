@@ -10,6 +10,8 @@ extension AppDelegate {
             && rows.indices.contains(table.selectedRow)
     }
 
+    // MARK: - Enabled controls
+
     func refreshHistoryControls() {
         let paging = hasMore || cursor > 0
         newest.isHidden = !paging
@@ -19,6 +21,8 @@ extension AppDelegate {
         clearButton?.isEnabled = !storageOperationPending && !restoring && !knownEmptyHistory
         table.isEnabled = resultsReady && !storageOperationPending && !restoring
     }
+
+    // MARK: - Status message priority
 
     func updateHistoryStatus() {
         refreshHistoryControls()

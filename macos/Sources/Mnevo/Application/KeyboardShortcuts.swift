@@ -2,6 +2,8 @@ import AppKit
 import Carbon
 
 extension AppDelegate {
+    // MARK: - Global shortcut registration
+
     func releaseHotkeys() {
         if let hotkey { UnregisterEventHotKey(hotkey) }
         hotkey = nil
@@ -23,8 +25,9 @@ extension AppDelegate {
             registeredShortcut = nil
             return nil
         }
+
         if eventHandler == nil {
-            var type = EventTypeSpec(
+            var eventType = EventTypeSpec(
                 eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
             let callback: EventHandlerUPP = { _, _, context in
                 guard let context else { return OSStatus(eventNotHandledErr) }
@@ -32,19 +35,20 @@ extension AppDelegate {
                     at: NSEvent.mouseLocation)
                 return noErr
             }
-            let installed = InstallEventHandler(
-                GetApplicationEventTarget(), callback, 1, &type,
+            let installationResult = InstallEventHandler(
+                GetApplicationEventTarget(), callback, 1, &eventType,
                 Unmanaged.passUnretained(self).toOpaque(), &eventHandler)
-            guard installed == noErr else {
+            guard installationResult == noErr else {
                 return "Global shortcuts are unavailable. Use the menu-bar icon."
             }
         }
+
         var replacement: EventHotKeyRef?
         let identifier = EventHotKeyID(signature: OSType(0x4D4E_4556), id: 1)
-        let result = RegisterEventHotKey(
+        let registrationResult = RegisterEventHotKey(
             UInt32(shortcut.keyCode), shortcut.carbonModifiers, identifier,
             GetApplicationEventTarget(), 0, &replacement)
-        guard result == noErr else {
+        guard registrationResult == noErr else {
             return
                 "\(shortcut.displayName) is already in use or unavailable. Choose another Open shortcut."
         }
@@ -53,6 +57,8 @@ extension AppDelegate {
         registeredShortcut = shortcut
         return nil
     }
+
+    // MARK: - History-window shortcuts
 
     func handleLocalShortcut(_ event: NSEvent) -> Bool {
         let editingSearch = (panel?.firstResponder as? NSTextView)?.isFieldEditor == true

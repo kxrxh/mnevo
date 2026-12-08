@@ -1,57 +1,75 @@
 import AppKit
 
 extension AppDelegate: NSApplicationDelegate {
+    // MARK: - Startup
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         do {
-            let path = try mnevoStoragePath(preview: preview)
-            if path != ":memory:" {
-                let base = URL(fileURLWithPath: path).deletingLastPathComponent().path
-                try FileManager.default.createDirectory(
-                    atPath: base, withIntermediateDirectories: true,
-                    attributes: [.posixPermissions: 0o700])
-                try FileManager.default.setAttributes(
-                    [.posixPermissions: 0o700], ofItemAtPath: base)
-            }
-            storage = try Storage(path: path)
-            if path != ":memory:" {
-                try FileManager.default.setAttributes(
-                    [.posixPermissions: 0o600], ofItemAtPath: path)
-            }
+            try openStorage()
+
             setupWindow()
             setupMenu()
             installMainMenu()
             images.countLimit = 32
             images.totalCostLimit = 4 * 1024 * 1024
-            keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                guard let self, self.panel.isKeyWindow else { return event }
-                if self.handleLocalShortcut(event) { return nil }
-                guard self.resultsReady,
-                    event.modifierFlags.intersection([.command, .shift, .control, .option])
-                        == .command,
-                    let value = event.charactersIgnoringModifiers, let number = Int(value),
-                    (1...9).contains(number), self.rows.count >= number
-                else { return event }
-                self.table.selectRowIndexes(
-                    IndexSet(integer: number - 1), byExtendingSelection: false)
-                self.copySelected(nil)
-                return nil
-            }
-            if preview {
-                recording = false
-                try PreviewSamples.save(to: storage)
-            } else {
-                lastCount = clipboard.changeCount
-                setupHotkey()
-                timer = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: true) {
-                    [weak self] _ in self?.poll()
-                }
-                timer?.tolerance = 0.1
-            }
+            installHistoryKeyMonitor()
+
+            try startClipboardMonitoring()
             configureHistoryLimit(settings.historyLimit)
             updateRecordingPresentation()
             if preview || settings.openHistoryOnLaunch { showHistory(nil) }
         } catch { showFatal(error) }
     }
+
+    private func openStorage() throws {
+        let path = try mnevoStoragePath(preview: preview)
+        if path != ":memory:" {
+            let base = URL(fileURLWithPath: path).deletingLastPathComponent().path
+            try FileManager.default.createDirectory(
+                atPath: base, withIntermediateDirectories: true,
+                attributes: [.posixPermissions: 0o700])
+            try FileManager.default.setAttributes(
+                [.posixPermissions: 0o700], ofItemAtPath: base)
+        }
+        storage = try Storage(path: path)
+        if path != ":memory:" {
+            try FileManager.default.setAttributes(
+                [.posixPermissions: 0o600], ofItemAtPath: path)
+        }
+    }
+
+    private func installHistoryKeyMonitor() {
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, self.panel.isKeyWindow else { return event }
+            if self.handleLocalShortcut(event) { return nil }
+            guard self.resultsReady,
+                event.modifierFlags.intersection([.command, .shift, .control, .option])
+                    == .command,
+                let value = event.charactersIgnoringModifiers, let number = Int(value),
+                (1...9).contains(number), self.rows.count >= number
+            else { return event }
+            self.table.selectRowIndexes(
+                IndexSet(integer: number - 1), byExtendingSelection: false)
+            self.copySelected(nil)
+            return nil
+        }
+    }
+
+    private func startClipboardMonitoring() throws {
+        if preview {
+            recording = false
+            try PreviewSamples.save(to: storage)
+        } else {
+            lastCount = clipboard.changeCount
+            setupHotkey()
+            timer = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: true) {
+                [weak self] _ in self?.poll()
+            }
+            timer?.tolerance = 0.1
+        }
+    }
+
+    // MARK: - Application and window activity
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool)
         -> Bool
@@ -66,6 +84,8 @@ extension AppDelegate: NSApplicationDelegate {
         releaseThumbnails()
     }
 
+    // MARK: - Shutdown
+
     func applicationWillTerminate(_ notification: Notification) {
         timer?.invalidate()
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
@@ -74,6 +94,8 @@ extension AppDelegate: NSApplicationDelegate {
         storageQueue.sync { _ = try? storage?.json("checkpoint", as: [String: String].self) }
         if preview { clipboard.releaseGlobally() }
     }
+
+    // MARK: - Startup failure
 
     func showFatal(_ error: Error) {
         let alert = NSAlert()

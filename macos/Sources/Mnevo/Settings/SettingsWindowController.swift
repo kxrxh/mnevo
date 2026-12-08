@@ -1,6 +1,8 @@
 import AppKit
 
 final class SettingsWindowController: NSWindowController, NSWindowDelegate {
+    // MARK: - Coordination callbacks
+
     var onRecordingChanged: ((Bool) -> Void)?
     var onLaunchAtLoginChange: ((Bool) -> String?)?
     var onOpenLoginItemsSettings: (() -> Void)?
@@ -12,6 +14,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     var onClearStorage: (() -> Void)?
     var onRevealStorage: (() -> Void)?
     var onConfirmReset: (() -> Bool)?
+
+    // MARK: - Settings and shared controls
+
     var settings: AppSettings
     private let onChange: (AppSettings) -> String?
     var recorders: [String: ShortcutRecorder] = [:]
@@ -22,29 +27,39 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     var colorWells: [String: NSColorWell] = [:]
     var errorLabels: [String: NSTextField] = [:]
     var pageErrors: [String: String] = [:]
+
+    // MARK: - Page state
+
     let openShortcutIssue = NSTextField(wrappingLabelWithString: "")
     var openShortcutIssueRow: NSView?
+
     let appearancePreview = SettingsAppearancePreview()
     let surfaceNote = NSTextField(wrappingLabelWithString: "")
     let themePopup = NSPopUpButton()
     let surfacePopup = NSPopUpButton()
+
     var launchAtLoginEnabled = false
     var launchAtLoginCanChange = false
     var launchAtLoginNeedsApproval = false
     var loginStatus: NSTextField?
     var loginItemsButton: NSButton?
     var resetButtons: [NSButton] = []
+
     var storageControls: [NSControl] = []
     var storageValues: [String: NSTextField] = [:]
     let historyLimitField = NSTextField()
     let storageStatus = NSTextField(wrappingLabelWithString: "")
     var storageBusy = false
     var displayedHistoryLimit: Int?
+
     private var displayObserver: NSObjectProtocol?
+
+    // MARK: - Window lifecycle
 
     init(settings: AppSettings, onChange: @escaping (AppSettings) -> String?) {
         self.settings = settings.normalized()
         self.onChange = onChange
+
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 620, height: 600),
             styleMask: [.titled, .closable, .miniaturizable],
@@ -55,23 +70,50 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         super.init(window: window)
         window.delegate = self
+
+        window.contentViewController = makeSettingsTabs()
+        displayObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.refresh()
+        }
+
+        window.center()
+        refresh()
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    deinit {
+        if let displayObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(displayObserver)
+        }
+    }
+
+    private func makeSettingsTabs() -> SettingsTabViewController {
         let tabs = SettingsTabViewController()
         tabs.tabStyle = .toolbar
         tabs.transitionOptions = []
+
         let general = NSTabViewItem(viewController: generalPage())
         general.label = "General"
         general.identifier = "general"
         general.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: "General")
+
         let storage = NSTabViewItem(viewController: storagePage())
         storage.label = "Storage"
         storage.identifier = "storage"
         storage.image = NSImage(
             systemSymbolName: "internaldrive", accessibilityDescription: "Storage")
+
         let appearance = NSTabViewItem(viewController: appearancePage())
         appearance.label = "Appearance"
         appearance.identifier = "appearance"
         appearance.image = NSImage(
             systemSymbolName: "paintpalette", accessibilityDescription: "Appearance")
+
         tabs.addTabViewItem(general)
         tabs.addTabViewItem(storage)
         tabs.addTabViewItem(appearance)
@@ -84,24 +126,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
                 self?.refreshAppearancePreview()
             }
         }
-        window.contentViewController = tabs
-        displayObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            self?.refresh()
-        }
-        window.center()
-        refresh()
+        return tabs
     }
-    required init?(coder: NSCoder) { nil }
 
-    deinit {
-        if let displayObserver {
-            NSWorkspace.shared.notificationCenter.removeObserver(displayObserver)
-        }
-    }
+    // MARK: - External updates
 
     func update(_ settings: AppSettings) {
         self.settings = settings.normalized()
@@ -113,6 +141,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         openShortcutIssue.toolTip = error
         refreshPageErrors()
     }
+
+    // MARK: - Window events
 
     func windowWillClose(_ notification: Notification) {
         for recorder in recorders.values { recorder.stopRecording() }
@@ -128,6 +158,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     func windowDidBecomeKey(_ notification: Notification) {
         onWindowBecameKey?()
     }
+
+    // MARK: - Page selection and validation
 
     var selectedPageKey: String {
         guard let tabs = window?.contentViewController as? NSTabViewController,
@@ -163,11 +195,14 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             refresh()
             return false
         }
+
         settings = normalized
         showPageError(nil)
         refresh()
         return true
     }
+
+    // MARK: - Control actions
 
     @objc func toggle(_ sender: NSButton) {
         if sender.identifier?.rawValue == "launchAtLogin" {
@@ -182,6 +217,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             return
         }
         var candidate = settings
+
         switch sender.identifier?.rawValue {
         case "hoverPreview": candidate.hoverPreview = sender.state == .on
         case "useCustomBackground": candidate.useCustomBackground = sender.state == .on
@@ -195,6 +231,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     @objc func slide(_ sender: NSSlider) {
         var candidate = settings
+
         switch sender.identifier?.rawValue {
         case "hoverDelay": candidate.hoverDelay = sender.doubleValue
         case "opacity": candidate.opacity = sender.doubleValue
@@ -208,8 +245,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     @objc func resetDefaults() {
         guard !storageBusy else { return }
+
         for recorder in recorders.values { recorder.stopRecording() }
         guard onConfirmReset?() ?? confirmReset() else { return }
+
         displayedHistoryLimit = nil
         if apply(AppSettings()) {
             pageErrors.removeAll()
@@ -229,6 +268,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         alert.addButton(withTitle: "Cancel")
         return alert.runModal() == .alertFirstButtonReturn
     }
+
+    // MARK: - Control refresh
 
     func refresh() {
         refreshStorageLimit()

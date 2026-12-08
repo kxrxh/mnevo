@@ -3,91 +3,101 @@ use rusqlite::Connection;
 
 #[test]
 fn clear_removes_payloads_search_and_thumbnails() {
-    let mut s = store();
-    let id = insert(&mut s, "Clear me", b"orchard");
-    s.clear().unwrap();
-    assert!(s.list("", 0).unwrap().is_empty());
-    assert!(s.read(id, 0, "public.utf8-plain-text").is_err());
+    let mut store = store();
+
+    let id = insert(&mut store, "Clear me", b"orchard");
+    store.clear().unwrap();
+    assert!(store.list("", 0).unwrap().is_empty());
+    assert!(store.read(id, 0, "public.utf8-plain-text").is_err());
 }
 
 #[test]
 fn deletion_removes_search_and_payloads() {
-    let mut s = store();
-    let id = insert(&mut s, "Delete", b"orchard");
-    s.delete(id).unwrap();
-    assert!(s.list("orchard", 0).unwrap().is_empty());
-    assert!(s.read(id, 0, "public.utf8-plain-text").is_err());
+    let mut store = store();
+
+    let id = insert(&mut store, "Delete", b"orchard");
+    store.delete(id).unwrap();
+    assert!(store.list("orchard", 0).unwrap().is_empty());
+    assert!(store.read(id, 0, "public.utf8-plain-text").is_err());
 }
 
 #[test]
 fn prune_plan_counts_excess_without_changing_history() {
-    let mut s = store();
-    insert(&mut s, "One", b"one");
-    insert(&mut s, "Two", b"two");
-    insert(&mut s, "Three", b"three");
-    assert_eq!(s.prune_plan(0).unwrap(), 0);
-    assert_eq!(s.prune_plan(1).unwrap(), 2);
-    assert_eq!(s.prune_plan(3).unwrap(), 0);
-    assert_eq!(s.prune_plan(10).unwrap(), 0);
-    assert_eq!(s.list("", 0).unwrap().len(), 3);
+    let mut store = store();
+
+    insert(&mut store, "One", b"one");
+    insert(&mut store, "Two", b"two");
+    insert(&mut store, "Three", b"three");
+    assert_eq!(store.prune_plan(0).unwrap(), 0);
+    assert_eq!(store.prune_plan(1).unwrap(), 2);
+    assert_eq!(store.prune_plan(3).unwrap(), 0);
+    assert_eq!(store.prune_plan(10).unwrap(), 0);
+    assert_eq!(store.list("", 0).unwrap().len(), 3);
 }
 
 #[test]
 fn unlimited_prune_preserves_all_entries_and_negative_limits_fail() {
-    let mut s = store();
-    insert(&mut s, "One", b"one");
-    insert(&mut s, "Two", b"two");
-    assert_eq!(s.prune(0).unwrap(), 0);
-    assert!(s.prune_plan(-1).is_err());
-    assert!(s.prune(-1).is_err());
-    assert_eq!(s.list("", 0).unwrap().len(), 2);
+    let mut store = store();
+
+    insert(&mut store, "One", b"one");
+    insert(&mut store, "Two", b"two");
+    assert_eq!(store.prune(0).unwrap(), 0);
+    assert!(store.prune_plan(-1).is_err());
+    assert!(store.prune(-1).is_err());
+    assert_eq!(store.list("", 0).unwrap().len(), 2);
 }
 
 #[test]
 fn prune_keeps_newest_entries_and_removes_related_content() {
-    let mut s = store();
-    s.begin("Old", "Image").unwrap();
-    s.add(0, "public.utf8-plain-text", b"old orchard").unwrap();
-    s.add(0, "public.png", b"old original image").unwrap();
-    s.set_thumbnail(b"old thumbnail").unwrap();
-    s.set_preview("image", "", b"old preview").unwrap();
-    let old = s.commit().unwrap();
-    insert(&mut s, "Middle", b"middle");
-    let newest = insert(&mut s, "Newest", b"newest");
-    assert_eq!(s.prune(1).unwrap(), 2);
-    let retained = s.list("", 0).unwrap();
+    let mut store = store();
+
+    store.begin("Old", "Image").unwrap();
+    store
+        .add(0, "public.utf8-plain-text", b"old orchard")
+        .unwrap();
+    store.add(0, "public.png", b"old original image").unwrap();
+    store.set_thumbnail(b"old thumbnail").unwrap();
+    store.set_preview("image", "", b"old preview").unwrap();
+    let old = store.commit().unwrap();
+    insert(&mut store, "Middle", b"middle");
+    let newest = insert(&mut store, "Newest", b"newest");
+    assert_eq!(store.prune(1).unwrap(), 2);
+    let retained = store.list("", 0).unwrap();
     assert_eq!(retained.len(), 1);
     assert_eq!(retained[0].id, newest);
-    assert!(s.read(old, 0, "public.png").is_err());
-    assert!(s.thumbnail(old).is_err());
-    assert!(s.preview(old).is_err());
-    assert!(s.list("orchard", 0).unwrap().is_empty());
-    assert_eq!(s.prune(1).unwrap(), 0);
+    assert!(store.read(old, 0, "public.png").is_err());
+    assert!(store.thumbnail(old).is_err());
+    assert!(store.preview(old).is_err());
+    assert!(store.list("orchard", 0).unwrap().is_empty());
+    assert_eq!(store.prune(1).unwrap(), 0);
 }
 
 #[test]
 fn pruning_uses_duplicate_capture_recency() {
-    let mut s = store();
-    insert(&mut s, "First", b"same");
-    let other = insert(&mut s, "Other", b"other");
-    let repeated = insert(&mut s, "Repeated", b"same");
-    assert_eq!(s.prune(1).unwrap(), 1);
-    assert_eq!(s.list("", 0).unwrap()[0].id, repeated);
-    assert!(s.read(other, 0, "public.utf8-plain-text").is_err());
+    let mut store = store();
+
+    insert(&mut store, "First", b"same");
+    let other = insert(&mut store, "Other", b"other");
+    let repeated = insert(&mut store, "Repeated", b"same");
+    assert_eq!(store.prune(1).unwrap(), 1);
+    assert_eq!(store.list("", 0).unwrap()[0].id, repeated);
+    assert!(store.read(other, 0, "public.utf8-plain-text").is_err());
 }
 
 #[test]
 fn maintenance_refuses_a_pending_capture_even_with_unlimited_retention() {
-    let mut s = store();
-    let previous = insert(&mut s, "Previous", b"keep");
-    s.begin("Pending", "Text").unwrap();
-    s.add(0, "public.utf8-plain-text", b"pending").unwrap();
-    assert!(s.prune_plan(0).is_err());
-    assert!(s.prune(0).is_err());
-    assert!(s.prune(1).is_err());
-    assert!(s.compact().is_err());
-    s.abort().unwrap();
-    assert_eq!(s.list("", 0).unwrap()[0].id, previous);
+    let mut store = store();
+
+    let previous = insert(&mut store, "Previous", b"keep");
+
+    store.begin("Pending", "Text").unwrap();
+    store.add(0, "public.utf8-plain-text", b"pending").unwrap();
+    assert!(store.prune_plan(0).is_err());
+    assert!(store.prune(0).is_err());
+    assert!(store.prune(1).is_err());
+    assert!(store.compact().is_err());
+    store.abort().unwrap();
+    assert_eq!(store.list("", 0).unwrap()[0].id, previous);
 }
 
 #[test]
@@ -102,38 +112,40 @@ fn compact_reclaims_deleted_disk_space_and_preserves_remaining_history() {
     ));
     let kept;
     {
-        let mut s = Store::open(&path).unwrap();
-        s.begin("Large", "Image").unwrap();
-        s.add(0, "public.png", &vec![0x5a; 512 * 1024]).unwrap();
-        let large = s.commit().unwrap();
-        kept = insert(&mut s, "Keep", b"keep exact original bytes");
-        s.checkpoint().unwrap();
+        let mut store = Store::open(&path).unwrap();
+        store.begin("Large", "Image").unwrap();
+        store.add(0, "public.png", &vec![0x5a; 512 * 1024]).unwrap();
+        let large = store.commit().unwrap();
+        kept = insert(&mut store, "Keep", b"keep exact original bytes");
+        store.checkpoint().unwrap();
         let before = std::fs::metadata(&path).unwrap().len();
-        s.delete(large).unwrap();
+        store.delete(large).unwrap();
         let reader = Connection::open(&path).unwrap();
         reader.execute_batch("BEGIN").unwrap();
         let _: i64 = reader
-            .query_row("SELECT COUNT(*) FROM clips", [], |r| r.get(0))
+            .query_row("SELECT COUNT(*) FROM clips", [], |row| row.get(0))
             .unwrap();
-        s.db.busy_timeout(std::time::Duration::from_millis(20))
+        store
+            .db
+            .busy_timeout(std::time::Duration::from_millis(20))
             .unwrap();
         assert!(
-            s.compact().is_err(),
+            store.compact().is_err(),
             "compaction must not report reclaimed space while another reader blocks it"
         );
         reader.execute_batch("ROLLBACK").unwrap();
-        s.compact().unwrap();
+        store.compact().unwrap();
         assert!(std::fs::metadata(&path).unwrap().len() < before);
         assert_eq!(
-            s.read(kept, 0, "public.utf8-plain-text").unwrap(),
+            store.read(kept, 0, "public.utf8-plain-text").unwrap(),
             b"keep exact original bytes"
         );
-        assert_eq!(s.list("keep", 0).unwrap()[0].id, kept);
+        assert_eq!(store.list("keep", 0).unwrap()[0].id, kept);
     }
     {
-        let s = Store::open(&path).unwrap();
+        let store = Store::open(&path).unwrap();
         assert_eq!(
-            s.read(kept, 0, "public.utf8-plain-text").unwrap(),
+            store.read(kept, 0, "public.utf8-plain-text").unwrap(),
             b"keep exact original bytes"
         );
     }

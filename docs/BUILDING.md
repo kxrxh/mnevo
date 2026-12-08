@@ -50,7 +50,17 @@ mnevo_swift test --filter HistoryStateTests
 | `macos/Sources/Mnevo/Appearance/` | Colors and native surface rendering |
 | `macos/Tests/MnevoTests/` | XCTest cases and test-only helpers |
 
-Start at `macos/Sources/Mnevo/Application/Mnevo.swift`. `AppDelegate` owns application state; feature extensions contain the behavior. All database work goes through its single `storageQueue`. The C module is declared in `macos/Sources/MnevoCore/`; the scripts pass the Rust library path to Swift Package Manager.
+Start at `macos/Sources/Mnevo/Application/Mnevo.swift`. `AppDelegate` owns application state; feature extensions contain the behavior. Runtime database work goes through its single `storageQueue`. The C module is declared in `macos/Sources/MnevoCore/`; the scripts pass the Rust library path to Swift Package Manager.
+
+To follow one clipboard item through the code:
+
+1. [AppLifecycle.swift](../macos/Sources/Mnevo/Application/AppLifecycle.swift) opens storage and starts clipboard monitoring.
+2. [ClipboardMonitor.swift](../macos/Sources/Mnevo/Clipboard/ClipboardMonitor.swift) detects a change. [Pasteboard.swift](../macos/Sources/Mnevo/Clipboard/Pasteboard.swift) captures its original formats and prepares small display previews.
+3. [Storage.swift](../macos/Sources/Mnevo/Storage/Storage.swift) calls the Rust bridge in [ffi.rs](../core/src/ffi.rs). [capture.rs](../core/src/store/capture.rs) saves the formats in one transaction, with compression and a search index.
+4. [HistorySearch.swift](../macos/Sources/Mnevo/History/HistorySearch.swift) loads a page of metadata. Thumbnails and hover previews are fetched separately, keeping original payloads out of the history list.
+5. [HistoryActions.swift](../macos/Sources/Mnevo/History/HistoryActions.swift) loads the selected item's original formats and restores them to the macOS clipboard.
+
+After startup, storage work runs on `storageQueue`; AppKit updates return to the main queue. Rust owns the buffers returned through the C bridge, and Swift releases them with the matching `ck_*_free` function.
 
 The database lives at `~/Library/Application Support/Mnevo/history.sqlite`. Preserve the C ABI, stored format identifiers and migration behavior when changing storage. Original clipboard formats stay lossless; thumbnails and preview content have separate limits.
 

@@ -1,6 +1,9 @@
+//! Embedded SQL files share prepared statements and retain their filenames in database errors.
+
 use crate::{Error, Result};
 use rusqlite::{CachedStatement, Connection, Params, Row};
 
+/// A single parameterized statement, cached by the connection.
 pub(super) struct Query {
     name: &'static str,
     sql: &'static str,
@@ -48,6 +51,7 @@ impl Query {
     }
 }
 
+/// A schema, migration, or transaction script that may contain multiple statements.
 pub(super) struct Script {
     name: &'static str,
     sql: &'static str,
@@ -78,31 +82,50 @@ macro_rules! script {
     };
 }
 
+// History metadata
+
 query!(LIST, "history/list");
 query!(SEARCH, "history/search");
 query!(REPRESENTATIONS, "history/representations");
+
+// Original payloads
+
 query!(PAYLOAD_METADATA, "payload/metadata");
 query!(READ_PAYLOAD, "payload/read");
+
+// Capture writes
+
 query!(INSERT_CLIP, "capture/insert_clip");
 query!(INSERT_REP, "capture/insert_rep");
 query!(INDEX_REP, "capture/index_rep");
 query!(UPDATE_CLIP_SIZE, "capture/update_clip_size");
 query!(DELETE_DUPLICATE, "capture/delete_duplicate");
 query!(SET_DIGEST, "capture/set_digest");
+
+// Display assets
+
 query!(SET_THUMBNAIL, "previews/set_thumbnail");
 query!(THUMBNAIL, "previews/thumbnail");
 query!(SET_PREVIEW, "previews/set_preview");
 query!(PREVIEW, "previews/preview");
 query!(PREVIEW_INFO, "previews/preview_info");
+
+// History maintenance
+
 query!(DELETE_CLIP, "maintenance/delete_clip");
 query!(CLEAR, "maintenance/clear");
 query!(STATS, "maintenance/stats");
 query!(CHECKPOINT, "maintenance/checkpoint");
 query!(COUNT, "maintenance/count");
 query!(PRUNE, "maintenance/prune");
+
+// Schema inspection
+
 query!(PREVIEW_COLUMNS, "schema/preview_columns");
 query!(SEARCH_SCHEMA, "schema/search_schema");
 query!(REINDEX_SOURCE, "schema/reindex_source");
+
+// Schema and transaction scripts
 
 script!(SCHEMA, "schema.sql");
 script!(PREVIEW_CODEC, "migrations/preview_codec.sql");

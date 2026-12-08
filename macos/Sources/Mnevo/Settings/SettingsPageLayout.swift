@@ -6,6 +6,7 @@ private final class SettingsDocumentView: NSView {
 
 final class SettingsTabViewController: NSTabViewController {
     var onSelection: ((NSTabViewItem?) -> Void)?
+
     override func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
         super.tabView(tabView, didSelect: tabViewItem)
         onSelection?(tabViewItem)
@@ -13,24 +14,26 @@ final class SettingsTabViewController: NSTabViewController {
 }
 
 extension SettingsWindowController {
+    // MARK: - Text and section layout
+
     func label(_ title: String, secondary: Bool = false) -> NSTextField {
-        let view = NSTextField(wrappingLabelWithString: title)
-        view.font = .systemFont(ofSize: secondary ? 12 : 13)
-        view.textColor = secondary ? .secondaryLabelColor : .labelColor
-        return view
+        let field = NSTextField(wrappingLabelWithString: title)
+        field.font = .systemFont(ofSize: secondary ? 12 : 13)
+        field.textColor = secondary ? .secondaryLabelColor : .labelColor
+        return field
     }
 
     func heading(_ title: String) -> NSTextField {
-        let view = label(title)
-        view.font = .systemFont(ofSize: 13, weight: .semibold)
-        return view
+        let field = label(title)
+        field.font = .systemFont(ofSize: 13, weight: .semibold)
+        return field
     }
 
     func row(_ title: String, _ control: NSView) -> NSView {
-        let name = label(title)
-        name.alignment = .right
-        name.widthAnchor.constraint(equalToConstant: 132).isActive = true
-        let stack = NSStackView(views: [name, control])
+        let titleLabel = label(title)
+        titleLabel.alignment = .right
+        titleLabel.widthAnchor.constraint(equalToConstant: 132).isActive = true
+        let stack = NSStackView(views: [titleLabel, control])
         stack.orientation = .horizontal
         stack.alignment = .centerY
         stack.spacing = 16
@@ -55,70 +58,85 @@ extension SettingsWindowController {
         return stack
     }
 
+    // MARK: - Scrollable page and shared footer
+
     func page(_ content: [NSView], key: String, spacing: CGFloat = 15) -> NSViewController {
         let controller = NSViewController()
-        let root = NSView(frame: NSRect(x: 0, y: 0, width: 620, height: 600))
-        controller.view = root
-        let scroll = NSScrollView()
-        scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
-        let document = SettingsDocumentView()
-        document.translatesAutoresizingMaskIntoConstraints = false
-        scroll.documentView = document
-        let stack = NSStackView(views: content)
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = spacing
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        document.addSubview(stack)
-        let reset = NSButton(
+        let rootView = NSView(frame: NSRect(x: 0, y: 0, width: 620, height: 600))
+        controller.view = rootView
+
+        let scrollView = NSScrollView()
+        scrollView.drawsBackground = false
+        scrollView.hasVerticalScroller = true
+        scrollView.autohidesScrollers = true
+        let documentView = SettingsDocumentView()
+        documentView.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.documentView = documentView
+
+        let contentStack = NSStackView(views: content)
+        contentStack.orientation = .vertical
+        contentStack.alignment = .leading
+        contentStack.spacing = spacing
+        contentStack.translatesAutoresizingMaskIntoConstraints = false
+        documentView.addSubview(contentStack)
+
+        let resetButton = NSButton(
             title: "Reset All Settings…", target: self, action: #selector(resetDefaults))
-        reset.bezelStyle = .rounded
-        reset.identifier = NSUserInterfaceItemIdentifier("resetAllSettings")
-        reset.toolTip = "Restore all Mnevo preferences. Saved history and Launch at login are kept."
-        reset.setContentHuggingPriority(.required, for: .horizontal)
-        resetButtons.append(reset)
-        let error = label("", secondary: true)
-        error.textColor = .systemRed
-        error.maximumNumberOfLines = 2
-        error.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        error.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        error.isHidden = true
-        error.identifier = NSUserInterfaceItemIdentifier("settingsError")
-        errorLabels[key] = error
-        for view in [scroll, reset, error] {
+        resetButton.bezelStyle = .rounded
+        resetButton.identifier = NSUserInterfaceItemIdentifier("resetAllSettings")
+        resetButton.toolTip =
+            "Restore all Mnevo preferences. Saved history and Launch at login are kept."
+        resetButton.setContentHuggingPriority(.required, for: .horizontal)
+        resetButtons.append(resetButton)
+
+        let errorLabel = label("", secondary: true)
+        errorLabel.textColor = .systemRed
+        errorLabel.maximumNumberOfLines = 2
+        errorLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        errorLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        errorLabel.isHidden = true
+        errorLabel.identifier = NSUserInterfaceItemIdentifier("settingsError")
+        errorLabels[key] = errorLabel
+
+        for view in [scrollView, resetButton, errorLabel] {
             view.translatesAutoresizingMaskIntoConstraints = false
-            root.addSubview(view)
+            rootView.addSubview(view)
         }
-        let preferredDocumentHeight = document.heightAnchor.constraint(
-            equalTo: scroll.contentView.heightAnchor)
+
+        let preferredDocumentHeight = documentView.heightAnchor.constraint(
+            equalTo: scrollView.contentView.heightAnchor)
         preferredDocumentHeight.priority = .defaultLow
         NSLayoutConstraint.activate([
             preferredDocumentHeight,
-            document.heightAnchor.constraint(greaterThanOrEqualTo: scroll.contentView.heightAnchor),
-            scroll.topAnchor.constraint(equalTo: root.topAnchor),
-            scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            scroll.bottomAnchor.constraint(equalTo: reset.topAnchor, constant: -18),
-            document.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
-            document.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
-            document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
-            stack.topAnchor.constraint(equalTo: document.topAnchor, constant: 24),
-            stack.leadingAnchor.constraint(equalTo: document.leadingAnchor, constant: 26),
-            stack.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -26),
-            stack.bottomAnchor.constraint(lessThanOrEqualTo: document.bottomAnchor, constant: -24),
-            reset.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 26),
-            reset.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -18),
-            error.leadingAnchor.constraint(equalTo: reset.trailingAnchor, constant: 16),
-            error.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -26),
-            error.centerYAnchor.constraint(equalTo: reset.centerYAnchor),
+            documentView.heightAnchor.constraint(
+                greaterThanOrEqualTo: scrollView.contentView.heightAnchor),
+            scrollView.topAnchor.constraint(equalTo: rootView.topAnchor),
+            scrollView.leadingAnchor.constraint(equalTo: rootView.leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: rootView.trailingAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: resetButton.topAnchor, constant: -18),
+            documentView.leadingAnchor.constraint(equalTo: scrollView.contentView.leadingAnchor),
+            documentView.topAnchor.constraint(equalTo: scrollView.contentView.topAnchor),
+            documentView.widthAnchor.constraint(equalTo: scrollView.contentView.widthAnchor),
+            contentStack.topAnchor.constraint(equalTo: documentView.topAnchor, constant: 24),
+            contentStack.leadingAnchor.constraint(
+                equalTo: documentView.leadingAnchor, constant: 26),
+            contentStack.trailingAnchor.constraint(
+                equalTo: documentView.trailingAnchor, constant: -26),
+            contentStack.bottomAnchor.constraint(
+                lessThanOrEqualTo: documentView.bottomAnchor, constant: -24),
+            resetButton.leadingAnchor.constraint(equalTo: rootView.leadingAnchor, constant: 26),
+            resetButton.bottomAnchor.constraint(equalTo: rootView.bottomAnchor, constant: -18),
+            errorLabel.leadingAnchor.constraint(equalTo: resetButton.trailingAnchor, constant: 16),
+            errorLabel.trailingAnchor.constraint(equalTo: rootView.trailingAnchor, constant: -26),
+            errorLabel.centerYAnchor.constraint(equalTo: resetButton.centerYAnchor),
         ])
         for item in content {
-            item.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+            item.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
         }
         return controller
     }
+
+    // MARK: - Settings controls
 
     func checkbox(_ title: String, key: String) -> NSButton {
         let button = NSButton(checkboxWithTitle: title, target: self, action: #selector(toggle(_:)))
