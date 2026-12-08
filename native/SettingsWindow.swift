@@ -79,6 +79,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     var onLaunchAtLoginChange: ((Bool) -> String?)?
     var onOpenLoginItemsSettings: (() -> Void)?
     var onWindowBecameKey: (() -> Void)?
+    var onClose: (() -> Void)?
     var onRefreshStorage: (() -> Void)?
     var onApplyHistoryLimit: ((Int) -> Void)?
     var onCompactStorage: (() -> Void)?
@@ -188,7 +189,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         loginStatus?.isHidden = note.isEmpty
         refresh()
     }
-    func windowWillClose(_ notification: Notification) { recorders.values.forEach { $0.stopRecording() } }
+    func windowWillClose(_ notification: Notification) {
+        recorders.values.forEach { $0.stopRecording() }
+        onClose?()
+    }
     func windowDidResignKey(_ notification: Notification) { recorders.values.forEach { $0.stopRecording() } }
     func windowDidBecomeKey(_ notification: Notification) { onWindowBecameKey?() }
 

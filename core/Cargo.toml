@@ -7,7 +7,7 @@ edition = "2021"
 crate-type = ["staticlib", "rlib"]
 
 [dependencies]
-rusqlite = { version = "0.43", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled", "blob"] }
 zstd = "0.13"
 sha2 = "0.10"
 serde = { version = "1", features = ["derive"] }

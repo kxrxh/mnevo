@@ -32,6 +32,10 @@ final class ClipCell: NSTableCellView {
     var selectionInk: NSColor = .white
     var bodyInk: NSColor = .labelColor
     var secondaryInk: NSColor = .secondaryLabelColor
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil { thumbnailView.image = nil }
+    }
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         titleLabel.font = .systemFont(ofSize: 14)

@@ -117,7 +117,8 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
     var generation = 0
     var previousApp: NSRunningApplication?
     let images = NSCache<NSNumber, NSImage>()
-    var pendingImages: Set<Int64> = []
+    var pendingImages: [Int64: Int] = [:]
+    var imageGeneration = 0
     var keyMonitor: Any?
     var accessibilityObserver: NSObjectProtocol?
     let emptyLabel = NSTextField(labelWithString: "Copy something to start your history.")
@@ -197,6 +198,10 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         if settings.showMenuBarIcon { showHistory(nil) }
         else { openSettings(nil) }
         return false
+    }
+    func applicationDidResignActive(_ notification: Notification) {
+        closePreview()
+        releaseThumbnails()
     }
     func applicationWillTerminate(_ notification: Notification) {
         timer?.invalidate()
@@ -291,6 +296,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
             settingsWindow = SettingsWindowController(settings: settings) { [weak self] candidate in
                 self?.applySettings(candidate)
             }
+            settingsWindow?.onClose = { [weak self] in self?.settingsWindow = nil }
             settingsWindow?.onRecordingChanged = { [weak self] recording in
                 guard let self, !self.preview else { return }
                 if recording {
@@ -314,6 +320,9 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
             settingsWindow?.onRevealStorage = { [weak self] in
                 guard let path = self?.storage?.path, path != ":memory:" else { return }
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+            }
+            if storageOperationPending {
+                settingsWindow?.setStorageBusy(true, message: "Updating storage…")
             }
         }
         settingsWindow?.update(settings)
@@ -559,7 +568,10 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         surface.apply(settings)
         panel.contentView = surface
         let content = surface.content
-        (panel as? HistoryPanel)?.onHide = { [weak self] in self?.closePreview() }
+        (panel as? HistoryPanel)?.onHide = { [weak self] in
+            self?.closePreview()
+            self?.releaseThumbnails()
+        }
         panel.acceptsMouseMovedEvents = true
         panel.delegate = self
         search.placeholderString = "Search…"
@@ -787,13 +799,16 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         cell.identifier = identifier
         let cached = images.object(forKey: NSNumber(value: entry.id))
         cell.configure(entry, shortcut: row + 1, image: cached, settings: settings)
-        if entry.has_thumbnail && settings.showThumbnails && cached == nil && !pendingImages.contains(entry.id) {
-            pendingImages.insert(entry.id)
+        if panel.isVisible && entry.has_thumbnail && settings.showThumbnails && cached == nil && pendingImages[entry.id] == nil {
+            let imageVersion = imageGeneration
+            pendingImages[entry.id] = imageVersion
             let version = generation
             queue.async { [self] in
                 let bytes = try? storage.data(entry.id, item: 0, kind: "local.clipkeep.thumbnail")
                 DispatchQueue.main.async { [self] in
-                    pendingImages.remove(entry.id)
+                    guard pendingImages[entry.id] == imageVersion else { return }
+                    pendingImages[entry.id] = nil
+                    guard imageGeneration == imageVersion, panel.isVisible, settings.showThumbnails else { return }
                     if let bytes, let image = NSImage(data: bytes) {
                         images.setObject(image, forKey: NSNumber(value: entry.id), cost: Int(image.size.width * image.size.height) * 4)
                         if generation == version && rows.indices.contains(row) && rows[row].id == entry.id,
@@ -805,6 +820,16 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
             }
         }
         return cell
+    }
+    func releaseThumbnails() {
+        imageGeneration += 1
+        pendingImages.removeAll()
+        images.removeAllObjects()
+        table.enumerateAvailableRowViews { row, _ in
+            for column in 0..<row.numberOfColumns {
+                (row.view(atColumn: column) as? ClipCell)?.thumbnailView.image = nil
+            }
+        }
     }
     func windowDidResignKey(_ notification: Notification) {
         DispatchQueue.main.async { [weak self] in
