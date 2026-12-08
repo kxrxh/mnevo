@@ -22,7 +22,7 @@ Right-click an item to pin it or give it a name. Naming also pins it. Pinned ite
 
 ## Install
 
-Mnevo needs **macOS 13 or later**. Open the DMG, drag **Mnevo** into **Applications**, then open it from there. You can enable **Launch at login** in Settings.
+Mnevo needs **macOS 13 or later**. Download the Apple Silicon DMG from [Releases](https://github.com/kxrxh/mnevo/releases/latest), drag **Mnevo** into **Applications**, then open it from there. You can enable **Launch at login** in Settings.
 
 To make your own installer, follow the [build instructions](docs/BUILDING.md).
 

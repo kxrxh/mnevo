@@ -7,3 +7,10 @@ Mnevo.app/
 
 core/target/
 .DS_Store
+DS_Store
+
+# Installers and their checksums belong in GitHub Releases.
+*.dmg
+*.dmg.sha256
+*.zip
+*.zip.sha256

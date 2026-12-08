@@ -92,7 +92,24 @@ To package an existing app without rebuilding:
 ./scripts/dmg.sh .build/Mnevo.app .build/packages/Mnevo.dmg
 ```
 
-The installer uses a saved Finder layout in `packaging/dmg/DS_Store`; building it needs only native macOS tools and does not automate Finder.
+The installer contains the app and an Applications shortcut, using Finder's default layout. Building it needs only native macOS tools.
+
+## GitHub Releases
+
+Attach the DMG and its SHA-256 checksum to a release, rather than committing build output. The release tag should match the app version. After committing and pushing the source, for example:
+
+```sh
+git tag -a v0.3.0 -m 'Mnevo 0.3.0'
+git push origin v0.3.0
+gh release create v0.3.0 --verify-tag --title 'Mnevo 0.3.0' \
+  --notes 'Apple Silicon build for macOS 13+. Ad-hoc signed; not notarized.' \
+  .build/packages/Mnevo-0.3.0-arm64-local.dmg \
+  .build/packages/Mnevo-0.3.0-arm64-local.dmg.sha256
+```
+
+Use the version and architecture produced by the package script. GitHub supplies source archives from the tag.
+
+## Signing and notarization
 
 For public macOS distribution, configure a Developer ID Application identity and an existing `notarytool` Keychain profile, then run:
 

@@ -29,12 +29,6 @@ if [[ "$2" != *.dmg || -d "$2" ]]; then
 fi
 
 APP_BUNDLE="$(cd "$(dirname "$APP_BUNDLE")" && pwd)/$(basename "$APP_BUNDLE")"
-PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-LAYOUT_FILE="$PROJECT_ROOT/packaging/dmg/DS_Store"
-if [[ ! -f "$LAYOUT_FILE" ]]; then
-    printf 'Missing DMG window layout: %s\n' "$LAYOUT_FILE" >&2
-    exit 1
-fi
 codesign --verify --strict "$APP_BUNDLE"
 
 # Stage all contents without changing an existing output image.
@@ -51,7 +45,6 @@ TEMP_IMAGE="$TEMP_DIR/Mnevo.dmg"
 mkdir "$STAGING_DIR"
 ditto "$APP_BUNDLE" "$STAGING_DIR/Mnevo.app"
 ln -s /Applications "$STAGING_DIR/Applications"
-cp "$LAYOUT_FILE" "$STAGING_DIR/.DS_Store"
 
 # Replace the output only after the compressed image passes verification.
 
