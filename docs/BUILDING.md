@@ -96,18 +96,18 @@ The installer contains the app and an Applications shortcut, using Finder's defa
 
 ## GitHub Releases
 
-Attach the DMG and its SHA-256 checksum to a release, rather than committing build output. The release tag should match the app version. After committing and pushing the source, for example:
+The [DMG release workflow](../.github/workflows/release.yml) runs when you push a version tag such as `v0.3.1`. It checks the versions, runs the test suite, builds an Apple Silicon DMG, and attaches it and its SHA-256 checksum to a GitHub Release.
+
+Update `CFBundleShortVersionString` in `macos/Resources/Info.plist` and the package version in `core/Cargo.toml` before tagging. Bump `CFBundleVersion` and update `core/Cargo.lock` too. Commit and push those changes, then:
 
 ```sh
-git tag -a v0.3.0 -m 'Mnevo 0.3.0'
-git push origin v0.3.0
-gh release create v0.3.0 --verify-tag --title 'Mnevo 0.3.0' \
-  --notes 'Apple Silicon build for macOS 13+. Ad-hoc signed; not notarized.' \
-  .build/packages/Mnevo-0.3.0-arm64-local.dmg \
-  .build/packages/Mnevo-0.3.0-arm64-local.dmg.sha256
+git tag -a v0.3.1 -m 'Mnevo 0.3.1'
+git push origin v0.3.1
 ```
 
-Use the version and architecture produced by the package script. GitHub supplies source archives from the tag.
+Tags must use `vX.Y.Z` and match both app and Rust versions. The workflow uses GitHub's built-in token; no extra secrets are required. Existing releases are not overwritten. GitHub supplies source archives from the tag.
+
+You can also run the workflow manually from Actions to check a build. Manual runs save the DMG as a workflow artifact without publishing a release. The automatic build is ad-hoc signed and not notarized.
 
 ## Signing and notarization
 
