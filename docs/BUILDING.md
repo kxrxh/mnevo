@@ -72,7 +72,15 @@ Preview mode uses sample history, an in-memory database, a private clipboard and
 ./scripts/package.sh
 ```
 
-This creates a versioned ZIP and SHA-256 checksum in `.build/packages/`. Set `MNEVO_PACKAGE_DIR` to change the output directory. Local packages are ad-hoc signed and not notarized.
+This creates a versioned DMG and ZIP, each with a SHA-256 checksum, in `.build/packages/`. Open the DMG and drag Mnevo into Applications. Set `MNEVO_PACKAGE_DIR` to change the output directory. Local packages are ad-hoc signed and not notarized.
+
+To package an existing app without rebuilding:
+
+```sh
+./scripts/dmg.sh .build/Mnevo.app .build/packages/Mnevo.dmg
+```
+
+The installer uses a saved Finder layout in `packaging/dmg/DS_Store`; building it needs only native macOS tools and does not automate Finder.
 
 For public macOS distribution, configure a Developer ID Application identity and an existing `notarytool` Keychain profile, then run:
 
@@ -82,4 +90,4 @@ MNEVO_NOTARY_PROFILE='mnevo-notary' \
 ./scripts/package.sh --notarize
 ```
 
-That explicit command uploads to Apple, checks acceptance, staples the ticket and verifies it before creating the final archive. The script does not publish to GitHub.
+That explicit command uploads the app and disk image to Apple, checks acceptance, staples their tickets and verifies them before creating the final checksums. The script does not publish to GitHub.

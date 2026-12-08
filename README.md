@@ -19,7 +19,9 @@ Hold still over an item for a preview, or press **Space** while browsing. Open s
 
 ## Install
 
-Mnevo needs **macOS 13 or later**. Follow the [build instructions](docs/BUILDING.md), move `Mnevo.app` to Applications, and open it. You can enable **Launch at login** in Settings.
+Mnevo needs **macOS 13 or later**. Open the DMG, drag **Mnevo** into **Applications**, then open it from there. You can enable **Launch at login** in Settings.
+
+To make your own installer, follow the [build instructions](docs/BUILDING.md).
 
 History stays on your Mac and is unencrypted. File entries point to the original files.
 

@@ -3,7 +3,7 @@ set -euo pipefail
 
 usage() {
     printf 'Usage: %s [--notarize]\n' "$0"
-    printf 'Default: build a local ZIP and SHA-256 checksum.\n'
+    printf 'Default: build a local DMG, ZIP and SHA-256 checksums.\n'
     printf 'Notarize: requires MNEVO_SIGNING_IDENTITY and MNEVO_NOTARY_PROFILE.\n'
 }
 
@@ -26,6 +26,16 @@ if [[ "$NOTARIZE" == 1 && ( "$IDENTITY" == "-" || -z "$PROFILE" ) ]]; then
     exit 64
 fi
 
+notarize() {
+    local artifact="$1" result="$2" notarization_status
+    xcrun notarytool submit "$artifact" --keychain-profile "$PROFILE" --wait --output-format json > "$result"
+    notarization_status="$(/usr/bin/plutil -extract status raw -o - "$result")"
+    if [[ "$notarization_status" != Accepted ]]; then
+        printf 'Notarization returned %s. See %s.\n' "$notarization_status" "$result" >&2
+        exit 1
+    fi
+}
+
 MNEVO_SIGNING_IDENTITY="$IDENTITY" "$MNEVO_ROOT/scripts/build.sh"
 /usr/bin/plutil -lint "$APP/Contents/Info.plist"
 codesign --verify --strict "$APP"
@@ -47,9 +57,7 @@ if [[ "$NOTARIZE" == 1 ]]; then
     UPLOAD="$OUT/$STEM-upload.zip"
     RESULT="$OUT/$STEM-notary.json"
     ditto -c -k --sequesterRsrc --keepParent "$APP" "$UPLOAD"
-    xcrun notarytool submit "$UPLOAD" --keychain-profile "$PROFILE" --wait --output-format json > "$RESULT"
-    STATUS="$(/usr/bin/plutil -extract status raw -o - "$RESULT")"
-    [[ "$STATUS" == "Accepted" ]] || { printf 'Notarization returned %s. See %s.\n' "$STATUS" "$RESULT" >&2; exit 1; }
+    notarize "$UPLOAD" "$RESULT"
     xcrun stapler staple "$APP"
     xcrun stapler validate "$APP"
     spctl --assess --type execute --verbose=2 "$APP"
@@ -61,11 +69,29 @@ ARCHIVE="$OUT/$STEM$SUFFIX.zip"
 codesign --verify --strict "$APP"
 ditto -c -k --sequesterRsrc --keepParent "$APP" "$ARCHIVE"
 unzip -tq "$ARCHIVE"
+
+DISK_IMAGE="$OUT/$STEM$SUFFIX.dmg"
+"$MNEVO_ROOT/scripts/dmg.sh" "$APP" "$DISK_IMAGE"
+if [[ "$IDENTITY" == "-" ]]; then
+    codesign --force --sign - "$DISK_IMAGE"
+else
+    codesign --force --sign "$IDENTITY" --timestamp "$DISK_IMAGE"
+fi
+codesign --verify --strict "$DISK_IMAGE"
+if [[ "$NOTARIZE" == 1 ]]; then
+    notarize "$DISK_IMAGE" "$OUT/$STEM-dmg-notary.json"
+    xcrun stapler staple "$DISK_IMAGE"
+    xcrun stapler validate "$DISK_IMAGE"
+    spctl --assess --type open --context context:primary-signature --verbose=2 "$DISK_IMAGE"
+fi
 (
     cd "$OUT"
-    shasum -a 256 "$STEM$SUFFIX.zip" > "$STEM$SUFFIX.zip.sha256"
+    for extension in zip dmg; do
+        shasum -a 256 "$STEM$SUFFIX.$extension" > "$STEM$SUFFIX.$extension.sha256"
+    done
 )
 printf 'Packaged %s\nChecksum %s.sha256\n' "$ARCHIVE" "$ARCHIVE"
+printf 'Packaged %s\nChecksum %s.sha256\n' "$DISK_IMAGE" "$DISK_IMAGE"
 if [[ "$NOTARIZE" == 0 ]]; then
-    printf 'This package has not been notarized.\n'
+    printf 'These packages have not been notarized.\n'
 fi
