@@ -116,7 +116,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         for recorder in recorders.values { recorder.stopRecording() }
-        for well in colorWells.values { well.deactivate() }
+        // Deactivating an unused well can initialize the shared color picker.
+        for well in colorWells.values where well.isActive { well.deactivate() }
         onClose?()
     }
 
