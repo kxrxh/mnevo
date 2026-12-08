@@ -98,6 +98,7 @@ final class PreviewPane: NSPanel {
         text.font = .systemFont(ofSize: CGFloat(settings.fontSize))
         text.textColor = settings.bodyColor
         details.textColor = settings.secondaryTextColor
+        styleDetails()
     }
 
     func show(entry: HistoryEntry, info: PreviewInfo?, bytes: Data?, beside parent: NSPanel) {
@@ -114,13 +115,7 @@ final class PreviewPane: NSPanel {
         }
         text.scrollToBeginningOfDocument(nil)
 
-        let originalSizeText = ByteCountFormatter.string(
-            fromByteCount: entry.rawBytes, countStyle: .file)
-        let storedSizeText = ByteCountFormatter.string(
-            fromByteCount: entry.storedBytes, countStyle: .file)
-        details.stringValue =
-            "\(entry.kind) · \(originalSizeText) (stored: \(storedSizeText))"
-            + ((info?.detail.isEmpty ?? true) ? "" : "\n\(info?.detail ?? "")")
+        updateDetails(entry: entry, info: info)
 
         let visibleFrame =
             parent.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? parent.frame
@@ -150,5 +145,73 @@ final class PreviewPane: NSPanel {
 
         image.image = nil
         text.string = ""
+        details.stringValue = ""
+        details.setAccessibilityValue("")
+    }
+
+    // MARK: - Compact source app metadata
+
+    private func updateDetails(entry: HistoryEntry, info: PreviewInfo?) {
+        let originalSizeText = ByteCountFormatter.string(
+            fromByteCount: entry.rawBytes, countStyle: .file)
+        let storedSizeText = ByteCountFormatter.string(
+            fromByteCount: entry.storedBytes, countStyle: .file)
+        let sizeText = "\(entry.kind) · \(originalSizeText) (stored: \(storedSizeText))"
+        let metadata = NSMutableAttributedString(string: sizeText)
+        let source = info?.detail ?? ""
+        if !source.isEmpty {
+            metadata.append(NSAttributedString(string: "\n"))
+            if let icon = sourceAppIcon(for: source) {
+                let attachment = NSTextAttachment()
+                attachment.image = icon
+                attachment.bounds = NSRect(x: 0, y: -2, width: 14, height: 14)
+                metadata.append(NSAttributedString(attachment: attachment))
+                metadata.append(NSAttributedString(string: " "))
+            }
+            metadata.append(NSAttributedString(string: source))
+        }
+        details.attributedStringValue = metadata
+        styleDetails()
+        details.setAccessibilityValue(sizeText + (source.isEmpty ? "" : "\n\(source)"))
+    }
+
+    private func styleDetails() {
+        let metadata = NSMutableAttributedString(attributedString: details.attributedStringValue)
+        metadata.addAttributes(
+            [
+                .font: details.font ?? .systemFont(ofSize: 12),
+                .foregroundColor: details.textColor ?? .secondaryLabelColor,
+            ],
+            range: NSRange(location: 0, length: metadata.length))
+        details.attributedStringValue = metadata
+    }
+
+    private func sourceAppIcon(for detail: String) -> NSImage? {
+        // Existing history stores the display name before dimensions, without a bundle identifier.
+        let name = detail.components(separatedBy: " · ").first ?? ""
+        guard !name.isEmpty, !name.contains("/") else { return nil }
+        let workspace = NSWorkspace.shared
+        if let app = workspace.runningApplications.first(where: { $0.localizedName == name }),
+            let icon = app.icon
+        {
+            return icon
+        }
+
+        let folders =
+            FileManager.default.urls(
+                for: .applicationDirectory,
+                in: [.userDomainMask, .localDomainMask, .systemDomainMask])
+            + [URL(fileURLWithPath: "/System/Library/CoreServices", isDirectory: true)]
+        for folder in folders {
+            for directory in [
+                folder, folder.appendingPathComponent("Utilities", isDirectory: true),
+            ] {
+                let app = directory.appendingPathComponent(name).appendingPathExtension("app")
+                if FileManager.default.fileExists(atPath: app.path) {
+                    return workspace.icon(forFile: app.path)
+                }
+            }
+        }
+        return nil
     }
 }

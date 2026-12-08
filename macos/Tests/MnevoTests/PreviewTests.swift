@@ -4,6 +4,48 @@ import XCTest
 @testable import Mnevo
 
 final class PreviewTests: AppKitTestCase {
+    func testSourceAppIconAndUnknownSourceFallback() throws {
+        let parent = NSPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 480),
+            styleMask: .borderless, backing: .buffered, defer: false)
+        let pane = PreviewPane()
+        defer {
+            pane.dismiss()
+            parent.close()
+        }
+        let entry = HistoryEntry(
+            id: 1, title: "Notes", kind: "Text", rawBytes: 1024, storedBytes: 1024)
+        pane.show(
+            entry: entry, info: PreviewInfo(kind: "text", detail: "TextEdit · 1024 × 512"),
+            bytes: Data("Notes".utf8), beside: parent)
+
+        let metadata = pane.details.attributedStringValue
+        let secondLine = (metadata.string as NSString).range(of: "\n").upperBound
+        let attachment =
+            metadata.attribute(.attachment, at: secondLine, effectiveRange: nil)
+            as? NSTextAttachment
+        try require(attachment?.image != nil, "Source app icon is missing before the app name")
+        try require(
+            metadata.string.contains("TextEdit · 1024 × 512"),
+            "Source name and image dimensions must remain readable")
+
+        pane.show(
+            entry: entry,
+            info: PreviewInfo(kind: "text", detail: "Mnevo Missing App 7B5E · 1024 × 512"),
+            bytes: Data("Notes".utf8), beside: parent)
+        var hasIcon = false
+        pane.details.attributedStringValue.enumerateAttribute(
+            .attachment, in: NSRange(location: 0, length: pane.details.attributedStringValue.length)
+        ) { value, _, _ in hasIcon = hasIcon || value != nil }
+        try require(!hasIcon, "Unknown source must not keep the previous app's icon")
+        try require(
+            pane.details.stringValue.contains("Mnevo Missing App 7B5E · 1024 × 512"),
+            "Unknown source metadata must still display")
+
+        pane.dismiss()
+        try require(pane.details.stringValue.isEmpty, "Dismissed previews must release app icons")
+    }
+
     func testDwellTimingAndKeyboardFocus() throws {
         NSApplication.shared.setActivationPolicy(.accessory)
         let board = NSPasteboard.withUniqueName()
