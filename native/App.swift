@@ -381,13 +381,13 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
     @objc func about(_ sender: Any?) {
         closePreview()
         panel?.orderOut(nil)
-        let open = settings.openShortcut?.displayName ?? "the menu-bar icon"
-        let preview = settings.previewShortcut?.displayName ?? "More → Preview Selected"
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
-        let credits = NSAttributedString(
-            string: "Local clipboard history.\n\nOpen with \(open). Return or ⌘1–9 copies an item, then ⌘V pastes.\n\nHold still for \(String(format: "%.1f", settings.hoverDelay)) seconds to preview, or use \(preview). Customize shortcuts and appearance in Settings (⌘,).",
+        let credits = NSMutableAttributedString(
+            string: "Local clipboard history for macOS.\n\nGitHub: kxrxh/mnevo",
             attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.labelColor, .paragraphStyle: paragraph])
+        credits.addAttribute(.link, value: URL(string: "https://github.com/kxrxh/mnevo")!,
+                             range: (credits.string as NSString).range(of: "kxrxh/mnevo"))
         var options: [NSApplication.AboutPanelOptionKey: Any] = [.applicationName: "Mnevo", .credits: credits]
         if let url = Bundle.main.url(forResource: "Mnevo", withExtension: "icns"), let icon = NSImage(contentsOf: url) {
             options[.applicationIcon] = icon
