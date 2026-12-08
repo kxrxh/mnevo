@@ -14,7 +14,7 @@ final class PreviewPane: NSPanel {
         owner?.makeKeyAndOrderFront(nil)
     }
     init() {
-        super.init(contentRect: NSRect(x: 0, y: 0, width: 400, height: 520), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 400, height: 480), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         title = "Item preview"
         isReleasedWhenClosed = false
         isOpaque = false
@@ -52,6 +52,7 @@ final class PreviewPane: NSPanel {
         details.textColor = .secondaryLabelColor
         details.maximumNumberOfLines = 3
         details.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        details.setContentCompressionResistancePriority(.required, for: .vertical)
         let separator = NSBox()
         separator.boxType = .separator
         for view in [image, scroll, separator, details] {
@@ -62,18 +63,17 @@ final class PreviewPane: NSPanel {
             image.topAnchor.constraint(equalTo: content.topAnchor, constant: 16),
             image.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 16),
             image.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -16),
-            image.bottomAnchor.constraint(equalTo: separator.topAnchor, constant: -16),
+            image.bottomAnchor.constraint(equalTo: separator.topAnchor, constant: -8),
             scroll.topAnchor.constraint(equalTo: image.topAnchor),
             scroll.leadingAnchor.constraint(equalTo: image.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: image.trailingAnchor),
             scroll.bottomAnchor.constraint(equalTo: image.bottomAnchor),
             separator.leadingAnchor.constraint(equalTo: image.leadingAnchor),
             separator.trailingAnchor.constraint(equalTo: image.trailingAnchor),
-            separator.bottomAnchor.constraint(equalTo: details.topAnchor, constant: -12),
+            separator.bottomAnchor.constraint(equalTo: details.topAnchor, constant: -8),
             details.leadingAnchor.constraint(equalTo: image.leadingAnchor),
             details.trailingAnchor.constraint(equalTo: image.trailingAnchor),
-            details.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -16),
-            details.heightAnchor.constraint(equalToConstant: 48),
+            details.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -8),
         ])
     }
     func applyAppearance(_ settings: AppSettings) {
@@ -97,7 +97,14 @@ final class PreviewPane: NSPanel {
         details.stringValue = "\(entry.kind) · \(size) (stored: \(stored))" + ((info?.detail.isEmpty ?? true) ? "" : "\n\(info?.detail ?? "")")
         let screen = parent.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? parent.frame
         let width = min(400, screen.width - 16)
-        let height = min(max(520, parent.frame.height), screen.height - 16)
+        details.preferredMaxLayoutWidth = max(0, width - 32)
+        var desiredHeight = max(480, parent.frame.height)
+        if isImage, let size = image.image?.size, size.width > 0, size.height > 0 {
+            let scale = min(1, max(0, width - 32) / size.width)
+            let footerHeight = ceil(details.intrinsicContentSize.height) + 1 + 8 + 8
+            desiredHeight = max(480, 16 + ceil(size.height * scale) + 8 + footerHeight)
+        }
+        let height = min(desiredHeight, screen.height - 16)
         var x = parent.frame.minX - width - 8
         if x < screen.minX + 8 { x = parent.frame.maxX + 8 }
         x = max(screen.minX + 8, min(x, screen.maxX - width - 8))

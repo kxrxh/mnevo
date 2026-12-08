@@ -73,9 +73,25 @@ func runPopupGeometryTests() throws {
         pane.contentView?.layoutSubtreeIfNeeded()
         check(pane.frame.width <= 400.5, "Preview expands to content width: \(pane.frame.size)")
         check(pane.frame.height >= pane.frame.width * 1.2, "Preview becomes landscape beside short history: \(pane.frame.size)")
+        check(pane.details.frame.minY <= 10, "Preview footer keeps excessive bottom padding: \(pane.details.frame)")
+        if info.kind == "image" {
+            let twoLines = NSLayoutManager().defaultLineHeight(for: pane.details.font!) * 2
+            check(pane.details.frame.height <= twoLines + 4, "Two-line preview metadata reserves empty footer space: \(pane.details.frame)")
+            check(pane.frame.height <= 480.5, "Wide-image preview retains unnecessary empty height: \(pane.frame.size)")
+        }
         if let screen = controller.panel.screen?.visibleFrame {
             check(screen.insetBy(dx: 7, dy: 7).contains(pane.frame), "Preview leaves the visible screen: \(pane.frame)")
         }
+    }
+    let portrait = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 512, pixelsHigh: 1024,
+                                    bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                    isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    pane.show(entry: entry, info: PreviewInfo(kind: "image", detail: "512 × 1024"),
+              bytes: portrait.representation(using: .png, properties: [:])!, beside: controller.panel)
+    settle()
+    if let screen = controller.panel.screen?.visibleFrame {
+        check(pane.frame.height >= min(800, screen.height - 16), "Tall image preview lost its usable image height: \(pane.frame.size)")
+        check(screen.insetBy(dx: 7, dy: 7).contains(pane.frame), "Tall preview leaves the visible screen")
     }
     controller.previewPane = pane
     controller.openSettings(nil)

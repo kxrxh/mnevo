@@ -70,7 +70,7 @@ components:
     backgroundColor: "{colors.preview-surface}"
     rounded: "{rounded.panel}"
     width: "400px"
-    padding: "16px"
+    padding: "16px 16px 8px"
 ---
 
 # Design System: Mnevo
@@ -132,7 +132,7 @@ Text rows are 30 points tall. With Show image thumbnails enabled, image rows are
 
 The footer is 22 points high, with 14-point horizontal insets and a 9-point bottom inset. A native separator sits above it; Clear all is on the left and the flexible status is right-aligned.
 
-The preview is 400 points wide and at least 520 points tall, or matches its parent history popup height when taller. Its dimensions are capped to the visible screen minus 16 points. It aligns to the parent's top edge where space permits. It opens 8 points to the left of history, moves to the right when the left side does not fit, and clamps to the screen with an 8-point margin. Content has 16-point insets; a separator and a 48-point metadata area sit below it. Images align to the top and scale proportionally down to fit the content area; their natural size cannot enlarge the window. This is a desktop window layout, with no web or mobile breakpoints.
+The preview is 400 points wide with a 480-point minimum height to retain a vertical shape. Image previews fit the downscaled image and metadata; text previews match the parent history popup height when taller. Dimensions are capped to the visible screen minus 16 points. The preview aligns to the parent's top edge where space permits. It opens 8 points to the left of history, moves to the right when the left side does not fit, and clamps to the screen with an 8-point margin. Content has 16-point top and horizontal insets. An 8-point gap separates it from the separator; metadata has 8-point top and bottom insets and takes only the height its text needs, up to three lines. Images align to the top and scale proportionally down to fit the content area; their natural size cannot enlarge the window. This is a desktop window layout, with no web or mobile breakpoints.
 
 Settings is a separate titled window with General, Storage, and Appearance toolbar tabs. Its nominal content size is 620 × 600 points. Each page scrolls vertically when needed. A flipped document stays at least as tall as the scroll viewport, with the content stack anchored 24 points below its top and inset 26 points horizontally; extra room stays below the content. Groups have 15-point gaps. Rows align a 132-point label column with a 330-point control column across a 16-point gap. A compact, intrinsic-width Reset Defaults button stays at the bottom left, outside the scroll area, with validation errors alongside it.
 
