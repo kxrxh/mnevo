@@ -16,7 +16,7 @@ The `DEVELOPER_DIR` line selects Xcode for this shell; adjust the path if yours 
 
 The script builds the Rust static library, compiles the Swift package, creates the app bundle and signs it locally. Move the app to a permanent location such as Applications before enabling Launch at login. Quit an older running copy before replacing it.
 
-Build output lives in `.build/`. Set `MNEVO_BUILD_DIR` to use another directory. The build uses your Mac’s architecture; a universal binary is not produced.
+Build output lives in `.build/`. Set `MNEVO_BUILD_DIR` to use another directory. Builds use your Mac's architecture by default. Set `MNEVO_ARCH=arm64` or `MNEVO_ARCH=x86_64` to cross-compile with the corresponding Rust target installed. Tests always run natively; a universal binary is not produced.
 
 ## Test and format
 
@@ -96,7 +96,7 @@ The installer contains the app and an Applications shortcut, using Finder's defa
 
 ## GitHub Releases
 
-The [DMG release workflow](../.github/workflows/release.yml) runs when you push a version tag such as `v0.3.1`. It checks the versions, runs the test suite, builds an Apple Silicon DMG, and attaches it and its SHA-256 checksum to a GitHub Release.
+The [DMG release workflow](../.github/workflows/release.yml) runs when you push a version tag such as `v0.3.1`. It checks the versions, runs the test suite on an Intel Mac runner, cross-compiles an Apple Silicon DMG, and attaches it and its SHA-256 checksum to a GitHub Release.
 
 Update `CFBundleShortVersionString` in `macos/Resources/Info.plist` and the package version in `core/Cargo.toml` before tagging. Bump `CFBundleVersion` and update `core/Cargo.lock` too. Commit and push those changes, then:
 

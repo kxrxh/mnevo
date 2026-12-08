@@ -2,9 +2,10 @@
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 
-# Native components
+# Rust and Swift components
 
-cargo build --locked --release --manifest-path "$MNEVO_ROOT/core/Cargo.toml" --lib
+cargo build --locked --release --manifest-path "$MNEVO_ROOT/core/Cargo.toml" \
+    --target "$MNEVO_RUST_TARGET" --lib
 mnevo_swift build -c release
 BINARY_DIR="$(mnevo_swift build -c release --show-bin-path)"
 
