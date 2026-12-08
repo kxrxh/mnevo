@@ -39,7 +39,8 @@ mnevo_swift test --filter HistoryStateTests
 
 | Directory | Responsibility |
 | --- | --- |
-| `core/src/store/` | SQLite schema, capture transactions, queries, payloads and maintenance |
+| `core/src/store/` | Capture transactions, history, payloads and maintenance |
+| `core/sql/` | SQLite schema, migrations and parameterized query files |
 | `core/src/ffi.rs` | C boundary used by Swift |
 | `macos/Sources/Mnevo/Application/` | Entry point, lifecycle, menus, shortcuts and window coordination |
 | `macos/Sources/Mnevo/History/` | History list, search, actions and previews |
@@ -52,6 +53,8 @@ mnevo_swift test --filter HistoryStateTests
 Start at `macos/Sources/Mnevo/Application/Mnevo.swift`. `AppDelegate` owns application state; feature extensions contain the behavior. All database work goes through its single `storageQueue`. The C module is declared in `macos/Sources/MnevoCore/`; the scripts pass the Rust library path to Swift Package Manager.
 
 The database lives at `~/Library/Application Support/Mnevo/history.sqlite`. Preserve the C ABI, stored format identifiers and migration behavior when changing storage. Original clipboard formats stay lossless; thumbnails and preview content have separate limits.
+
+SQL is embedded from `core/sql/`; the build checks every query against fresh and migrated in-memory schemas using the bundled SQLite version. Runtime values are bound separately. The connection caches at most 16 statements and clears their bindings on return. `core/src/error.rs` distinguishes input, state, data and database failures; database errors keep the query filename and original SQLite cause. Row conversions and payload limits are still checked at runtime.
 
 ## Preview without recording
 

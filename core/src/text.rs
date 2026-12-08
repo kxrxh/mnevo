@@ -1,8 +1,10 @@
-use crate::Result;
+use crate::{Error, Result};
 
 pub fn html_plain(bytes: &[u8]) -> Result<String> {
     if bytes.len() > 256 * 1024 {
-        return Err("HTML text extraction is limited to 256 KiB".into());
+        return Err(Error::LimitExceeded(
+            "HTML text extraction is limited to 256 KiB",
+        ));
     }
     let text = html2text::config::plain_no_decorate().string_from_read(bytes, 1000)?;
     let mut end = text.len().min(64 * 1024);

@@ -1,0 +1,113 @@
+use crate::{Error, Result};
+use rusqlite::{CachedStatement, Connection, Params, Row};
+
+pub(super) struct Query {
+    name: &'static str,
+    sql: &'static str,
+}
+
+impl Query {
+    pub fn error(&self, source: rusqlite::Error) -> Error {
+        Error::database(self.name, source)
+    }
+
+    pub fn prepare<'db>(&self, db: &'db Connection) -> Result<CachedStatement<'db>> {
+        db.prepare_cached(self.sql)
+            .map_err(|error| self.error(error))
+    }
+
+    pub fn execute(&self, db: &Connection, params: impl Params) -> Result<usize> {
+        self.prepare(db)?
+            .execute(params)
+            .map_err(|error| self.error(error))
+    }
+
+    pub fn one<T>(
+        &self,
+        db: &Connection,
+        params: impl Params,
+        map: impl FnOnce(&Row<'_>) -> rusqlite::Result<T>,
+    ) -> Result<T> {
+        self.prepare(db)?
+            .query_row(params, map)
+            .map_err(|error| self.error(error))
+    }
+
+    pub fn all<T>(
+        &self,
+        db: &Connection,
+        params: impl Params,
+        map: impl FnMut(&Row<'_>) -> rusqlite::Result<T>,
+    ) -> Result<Vec<T>> {
+        let mut statement = self.prepare(db)?;
+        let rows = statement
+            .query_map(params, map)
+            .map_err(|error| self.error(error))?;
+        rows.collect::<rusqlite::Result<_>>()
+            .map_err(|error| self.error(error))
+    }
+}
+
+pub(super) struct Script {
+    name: &'static str,
+    sql: &'static str,
+}
+
+impl Script {
+    pub fn run(&self, db: &Connection) -> Result<()> {
+        db.execute_batch(self.sql)
+            .map_err(|source| Error::database(self.name, source))
+    }
+}
+
+macro_rules! query {
+    ($name:ident, $path:literal) => {
+        pub(super) const $name: Query = Query {
+            name: concat!($path, ".sql"),
+            sql: include_str!(concat!("../../sql/queries/", $path, ".sql")),
+        };
+    };
+}
+
+macro_rules! script {
+    ($name:ident, $path:literal) => {
+        pub(super) const $name: Script = Script {
+            name: $path,
+            sql: include_str!(concat!("../../sql/", $path)),
+        };
+    };
+}
+
+query!(LIST, "history/list");
+query!(SEARCH, "history/search");
+query!(REPRESENTATIONS, "history/representations");
+query!(PAYLOAD_METADATA, "payload/metadata");
+query!(READ_PAYLOAD, "payload/read");
+query!(INSERT_CLIP, "capture/insert_clip");
+query!(INSERT_REP, "capture/insert_rep");
+query!(INDEX_REP, "capture/index_rep");
+query!(UPDATE_CLIP_SIZE, "capture/update_clip_size");
+query!(DELETE_DUPLICATE, "capture/delete_duplicate");
+query!(SET_DIGEST, "capture/set_digest");
+query!(SET_THUMBNAIL, "previews/set_thumbnail");
+query!(THUMBNAIL, "previews/thumbnail");
+query!(SET_PREVIEW, "previews/set_preview");
+query!(PREVIEW, "previews/preview");
+query!(PREVIEW_INFO, "previews/preview_info");
+query!(DELETE_CLIP, "maintenance/delete_clip");
+query!(CLEAR, "maintenance/clear");
+query!(STATS, "maintenance/stats");
+query!(CHECKPOINT, "maintenance/checkpoint");
+query!(COUNT, "maintenance/count");
+query!(PRUNE, "maintenance/prune");
+query!(PREVIEW_COLUMNS, "schema/preview_columns");
+query!(SEARCH_SCHEMA, "schema/search_schema");
+query!(REINDEX_SOURCE, "schema/reindex_source");
+
+script!(SCHEMA, "schema.sql");
+script!(PREVIEW_CODEC, "migrations/preview_codec.sql");
+script!(COMPACT_SEARCH, "migrations/compact_search.sql");
+script!(BEGIN_CAPTURE, "scripts/capture/begin.sql");
+script!(ABORT_CAPTURE, "scripts/capture/abort.sql");
+script!(COMMIT_CAPTURE, "scripts/capture/commit.sql");
+script!(COMPACT, "scripts/maintenance/vacuum.sql");

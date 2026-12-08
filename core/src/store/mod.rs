@@ -7,6 +7,7 @@ mod maintenance;
 mod payload;
 mod previews;
 mod schema;
+mod sql;
 
 const INCREMENTAL_BLOB_THRESHOLD: usize = 1024 * 1024;
 

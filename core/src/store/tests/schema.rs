@@ -2,6 +2,39 @@ use super::{insert, Store};
 use rusqlite::Connection;
 
 #[test]
+fn upgrades_legacy_previews_without_changing_saved_bytes() {
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let path = std::env::temp_dir().join(format!(
+        "mnevo-preview-{}-{nonce}.sqlite",
+        std::process::id()
+    ));
+    {
+        let db = Connection::open(&path).unwrap();
+        db.execute_batch(include_str!("../../../tests/fixtures/legacy_previews.sql"))
+            .unwrap();
+        db.execute_batch(include_str!("../../../sql/schema.sql"))
+            .unwrap();
+        db.execute("INSERT INTO clips(title,kind) VALUES('Legacy','Text')", [])
+            .unwrap();
+        db.execute(
+            "INSERT INTO previews(clip_id,kind,detail,data) VALUES(1,'text','Legacy preview',?1)",
+            [b"saved preview".as_slice()],
+        )
+        .unwrap();
+    }
+    {
+        let s = Store::open(&path).unwrap();
+        assert_eq!(s.preview(1).unwrap(), b"saved preview");
+        assert_eq!(s.list("", 0).unwrap()[0].title, "Legacy");
+        assert_eq!(s.preview_info(1).unwrap()["detail"], "Legacy preview");
+    }
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
 fn upgrades_legacy_search_index_without_losing_originals() {
     let nonce = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

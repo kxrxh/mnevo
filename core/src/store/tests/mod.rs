@@ -7,6 +7,7 @@ mod maintenance;
 mod payload;
 mod previews;
 mod schema;
+mod sql;
 
 fn store() -> Store {
     Store::open(Path::new(":memory:")).unwrap()

@@ -1,6 +1,6 @@
-use mnevo_core::{Result, Store};
+use mnevo_core::Store;
 use std::{path::Path, time::Instant};
-fn main() -> Result<()> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args().collect();
     let path = args.get(1).ok_or("usage: benchmark DATABASE [COUNT]")?;
     let count: usize = args

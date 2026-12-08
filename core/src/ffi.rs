@@ -1,6 +1,6 @@
 //! C ABI ownership: handles stay on one queue; returned buffers are released with ck_*_free.
 
-use crate::{html_plain, Result, Store, MAX_REPRESENTATION};
+use crate::{html_plain, Error, Result, Store, MAX_REPRESENTATION};
 use std::cell::RefCell;
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::path::Path;
@@ -15,7 +15,7 @@ fn failure(error: impl std::fmt::Display) {
 
 unsafe fn text<'a>(handle: *const c_char) -> Result<&'a str> {
     if handle.is_null() {
-        return Err("null string".into());
+        return Err(Error::InvalidInput("null string"));
     }
     Ok(CStr::from_ptr(handle).to_str()?)
 }
@@ -23,7 +23,7 @@ unsafe fn text<'a>(handle: *const c_char) -> Result<&'a str> {
 unsafe fn store<'a>(handle: *mut c_void) -> Result<&'a mut Store> {
     (handle as *mut Store)
         .as_mut()
-        .ok_or_else(|| "null store".into())
+        .ok_or(Error::InvalidInput("null store"))
 }
 
 fn status(result: Result<()>) -> i32 {
@@ -78,7 +78,7 @@ unsafe extern "C" fn ck_add(
 ) -> i32 {
     status((|| {
         if len > MAX_REPRESENTATION || (len > 0 && data.is_null()) {
-            return Err("invalid clipboard data length".into());
+            return Err(Error::InvalidInput("invalid clipboard data length"));
         }
         let bytes = if len == 0 {
             &[]
@@ -138,7 +138,7 @@ unsafe extern "C" fn ck_json(
                 store.checkpoint()?;
                 serde_json::json!({})
             }
-            _ => return Err("unknown operation".into()),
+            _ => return Err(Error::InvalidInput("unknown operation")),
         };
         Ok(serde_json::to_string(&value)?)
     })();
@@ -197,7 +197,7 @@ unsafe extern "C" fn ck_bytes_free(handle: *mut u8, len: usize) {
 unsafe extern "C" fn ck_set_thumbnail(handle: *mut c_void, data: *const u8, len: usize) -> i32 {
     status((|| {
         if len > 128 * 1024 || (len > 0 && data.is_null()) {
-            return Err("invalid thumbnail length".into());
+            return Err(Error::InvalidInput("invalid thumbnail length"));
         }
         let bytes = if len == 0 {
             &[]
@@ -218,7 +218,7 @@ unsafe extern "C" fn ck_set_preview(
 ) -> i32 {
     status((|| {
         if len > 4 * 1024 * 1024 || (len > 0 && data.is_null()) {
-            return Err("invalid preview length".into());
+            return Err(Error::InvalidInput("invalid preview length"));
         }
         let bytes = if len == 0 {
             &[]
@@ -233,7 +233,7 @@ unsafe extern "C" fn ck_set_preview(
 unsafe extern "C" fn ck_plain_html(data: *const u8, len: usize) -> *mut c_char {
     let result: Result<CString> = (|| {
         if len > 256 * 1024 || (len > 0 && data.is_null()) {
-            return Err("HTML extraction limit exceeded".into());
+            return Err(Error::LimitExceeded("HTML extraction limit exceeded"));
         }
         let bytes = if len == 0 {
             &[]

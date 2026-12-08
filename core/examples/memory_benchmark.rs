@@ -2,7 +2,7 @@
 // Usage: memory_benchmark save|read DATABASE random|repeat KIND [BYTES]
 use std::{fs::OpenOptions, path::Path, time::Instant};
 
-use mnevo_core::{Result, Store, MAX_REPRESENTATION};
+use mnevo_core::{Store, MAX_REPRESENTATION};
 use rusqlite::{Connection, OpenFlags};
 
 const TITLE: &str = "Mnevo large-payload memory benchmark";
@@ -25,7 +25,7 @@ fn fill(bytes: &mut [u8], pattern: &str, offset: usize, state: &mut u64) {
     }
 }
 
-fn main() -> Result<()> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args().collect();
     if !(5..=6).contains(&args.len()) {
         return Err(USAGE.into());

@@ -1,5 +1,5 @@
-use super::{Pending, Store, INCREMENTAL_BLOB_THRESHOLD};
-use crate::{Result, MAX_REPRESENTATION};
+use super::{sql, Pending, Store, INCREMENTAL_BLOB_THRESHOLD};
+use crate::{Error, Result, MAX_REPRESENTATION};
 use rusqlite::{blob::ZeroBlob, params, ToSql, MAIN_DB};
 use sha2::{Digest, Sha256};
 use std::io::Write;
@@ -9,17 +9,13 @@ const MAX_CAPTURE: usize = 128 * 1024 * 1024;
 impl Store {
     pub fn begin(&mut self, title: &str, kind: &str) -> Result<()> {
         if self.pending.is_some() {
-            return Err("capture already in progress".into());
+            return Err(Error::InvalidState("capture already in progress"));
         }
         let title: String = title.chars().take(160).collect();
-        self.db.execute_batch("SAVEPOINT capture")?;
-        if let Err(error) = self.db.execute(
-            "INSERT INTO clips(title,kind) VALUES(?1,?2)",
-            params![title, kind],
-        ) {
-            self.db
-                .execute_batch("ROLLBACK TO capture; RELEASE capture")?;
-            return Err(error.into());
+        sql::BEGIN_CAPTURE.run(&self.db)?;
+        if let Err(error) = sql::INSERT_CLIP.execute(&self.db, params![title, kind]) {
+            sql::ABORT_CAPTURE.run(&self.db)?;
+            return Err(error);
         }
         self.pending = Some(Pending {
             id: self.db.last_insert_rowid(),
@@ -32,13 +28,16 @@ impl Store {
     }
 
     pub fn add(&mut self, item: u32, kind: &str, data: &[u8]) -> Result<()> {
-        let pending = self.pending.as_mut().ok_or("no capture in progress")?;
+        let pending = self
+            .pending
+            .as_mut()
+            .ok_or(Error::InvalidState("no capture in progress"))?;
         if item >= 256
             || kind.len() > 256
             || data.len() > MAX_REPRESENTATION
             || pending.bytes + data.len() > MAX_CAPTURE
         {
-            return Err("clipboard item exceeds capture limit (64 MiB per format, 128 MiB total, 256 items)".into());
+            return Err(Error::LimitExceeded("clipboard item exceeds capture limit (64 MiB per format, 128 MiB total, 256 items)"));
         }
         let compressed = if matches!(
             kind,
@@ -58,17 +57,20 @@ impl Store {
         let incremental = stored.len() >= INCREMENTAL_BLOB_THRESHOLD;
         let zero = ZeroBlob(stored.len() as u64);
         let payload: &dyn ToSql = if incremental { &zero } else { &stored };
-        self.db.execute(
-            "INSERT INTO reps(clip_id,item,kind,codec,raw_size,data) VALUES(?1,?2,?3,?4,?5,?6)",
+        sql::INSERT_REP.execute(
+            &self.db,
             params![pending.id, item, kind, codec, data.len() as i64, payload],
         )?;
         let rep_id = self.db.last_insert_rowid();
         if incremental {
-            let mut blob = self.db.blob_open(MAIN_DB, "reps", "data", rep_id, false)?;
+            let mut blob = self
+                .db
+                .blob_open(MAIN_DB, "reps", "data", rep_id, false)
+                .map_err(|error| Error::database("write clipboard payload", error))?;
             let written = blob.write_all(stored);
             let closed = blob.close();
             written?;
-            closed?;
+            closed.map_err(|error| Error::database("write clipboard payload", error))?;
         }
         drop(compressed);
         let body = if kind == "public.utf8-plain-text" {
@@ -76,12 +78,9 @@ impl Store {
         } else {
             ""
         };
-        self.db.execute(
-            "INSERT INTO search(rowid,title,body) VALUES(?1,?2,?3)",
-            params![rep_id, pending.title, body],
-        )?;
-        self.db.execute(
-            "UPDATE clips SET raw_bytes=raw_bytes+?1, stored_bytes=stored_bytes+?2 WHERE id=?3",
+        sql::INDEX_REP.execute(&self.db, params![rep_id, pending.title, body])?;
+        sql::UPDATE_CLIP_SIZE.execute(
+            &self.db,
             params![data.len() as i64, stored_size, pending.id],
         )?;
         pending.hash.update(item.to_le_bytes());
@@ -95,27 +94,25 @@ impl Store {
     }
 
     pub fn commit(&mut self) -> Result<i64> {
-        let pending = self.pending.as_ref().ok_or("no capture in progress")?;
+        let pending = self
+            .pending
+            .as_ref()
+            .ok_or(Error::InvalidState("no capture in progress"))?;
         if pending.count == 0 {
-            return Err("no supported clipboard formats".into());
+            return Err(Error::InvalidState("no supported clipboard formats"));
         }
         let id = pending.id;
         let digest = pending.hash.clone().finalize();
-        self.db
-            .execute("DELETE FROM clips WHERE digest=?1", [digest.as_slice()])?;
-        self.db.execute(
-            "UPDATE clips SET digest=?1 WHERE id=?2",
-            params![digest.as_slice(), id],
-        )?;
-        self.db.execute_batch("RELEASE capture")?;
+        sql::DELETE_DUPLICATE.execute(&self.db, [digest.as_slice()])?;
+        sql::SET_DIGEST.execute(&self.db, params![digest.as_slice(), id])?;
+        sql::COMMIT_CAPTURE.run(&self.db)?;
         self.pending = None;
         Ok(id)
     }
 
     pub fn abort(&mut self) -> Result<()> {
         if self.pending.is_some() {
-            self.db
-                .execute_batch("ROLLBACK TO capture; RELEASE capture")?;
+            sql::ABORT_CAPTURE.run(&self.db)?;
             self.pending = None;
         }
         Ok(())
