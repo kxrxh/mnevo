@@ -31,6 +31,7 @@ extension AppDelegate {
         }
         guard rows.indices.contains(table.selectedRow) else { return }
         let entryID = rows[table.selectedRow].id
+        let changeCount = clipboard.changeCount
 
         restoring = true
         refreshHistoryControls()
@@ -42,6 +43,11 @@ extension AppDelegate {
                 defer {
                     restoring = false
                     refreshHistoryControls()
+                }
+                guard clipboard.changeCount == changeCount else {
+                    message.stringValue = "Clipboard changed — copy cancelled"
+                    message.toolTip = message.stringValue
+                    return
                 }
 
                 do {

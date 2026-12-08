@@ -4,12 +4,61 @@ import XCTest
 @testable import Mnevo
 
 final class HistoryInteractionTests: AppKitTestCase {
+    func testPendingCopyPreservesAndRecordsNewerClipboardWrite() throws {
+        let board = NSPasteboard.withUniqueName()
+        board.setString("original clipboard", forType: .string)
+        let controller = AppDelegate(clipboard: board)
+        defer { finishClipboardWork(controller, board: board) }
+        controller.storage = try Storage(path: ":memory:")
+        try controller.storage.save(
+            ClipboardCapture(
+                title: "old history entry", kind: "Text",
+                formats: [
+                    ClipboardFormat(
+                        item: 0, kind: "public.utf8-plain-text",
+                        data: Data("old history entry".utf8))
+                ]))
+        controller.setupWindow()
+        controller.reload(immediate: true)
+        try require(pump(until: { controller.resultsReady }, timeout: 5), "History did not load")
+        controller.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+        controller.lastCount = board.changeCount
+
+        let gate = DispatchSemaphore(value: 0)
+        controller.storageQueue.async { gate.wait() }
+        defer { gate.signal() }
+        controller.copySelected(nil)
+        try require(controller.restoring, "Copy must wait for the storage queue")
+        board.clearContents()
+        board.setString("newer user copy", forType: .string)
+        gate.signal()
+
+        try require(pump(until: { !controller.restoring }, timeout: 5), "Copy did not finish")
+        try require(
+            board.string(forType: .string) == "newer user copy",
+            "An older history load overwrote a newer clipboard write")
+        try require(
+            controller.lastCount != board.changeCount,
+            "The cancelled restore hid the newer write from clipboard monitoring")
+        try require(controller.table.isEnabled, "The cancelled copy left history controls disabled")
+        try require(controller.message.stringValue != "Copying…", "Copy status did not finish")
+
+        controller.poll()
+        try require(
+            pump(until: { !controller.capturePending }, timeout: 5),
+            "Monitoring did not finish saving the newer clipboard write")
+        let newest = try controller.storageQueue.sync {
+            try controller.storage.page(query: "").entries.first
+        }
+        try require(newest?.title == "newer user copy", "The newer copy was not recorded")
+    }
+
     func testCopyWaitsForSearchAndCapture() throws {
         var failures: [String] = []
         for pendingCapture in [false, true] {
             let board = NSPasteboard.withUniqueName()
-            defer { board.releaseGlobally() }
             let controller = AppDelegate(clipboard: board)
+            defer { finishClipboardWork(controller, board: board) }
             controller.storage = try Storage(path: ":memory:")
             try controller.storage.save(
                 ClipboardCapture(
@@ -27,7 +76,6 @@ final class HistoryInteractionTests: AppKitTestCase {
                             item: 0, kind: "public.utf8-plain-text", data: Data("old result".utf8))
                     ]))
             controller.setupWindow()
-            defer { controller.panel.close() }
             controller.reload()
             guard pump(until: { controller.rows.count == 2 }, timeout: 5) else {
                 throw MnevoError(message: "History did not load")
@@ -52,9 +100,18 @@ final class HistoryInteractionTests: AppKitTestCase {
                         ? "copy was lost during capture persistence"
                         : "Return copied stale search results")
             }
-            _ = pump(until: { false }, timeout: 0.05)
         }
         if !failures.isEmpty { throw MnevoError(message: failures.joined(separator: "; ")) }
+    }
+
+    private func finishClipboardWork(_ controller: AppDelegate, board: NSPasteboard) {
+        guard pump(until: { !controller.capturePending && !controller.restoring }, timeout: 5)
+        else {
+            XCTFail("Clipboard work did not finish before test cleanup")
+            return
+        }
+        controller.panel?.close()
+        board.releaseGlobally()
     }
 
     func testSelectAllUsesResponderChain() throws {

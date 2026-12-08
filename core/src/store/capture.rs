@@ -87,6 +87,14 @@ impl Store {
 
     /// Publishes the capture, replacing any older capture with identical original formats.
     pub fn commit(&mut self) -> Result<i64> {
+        self.commit_with_limit(0)
+    }
+
+    /// Commits the capture and retention together; zero keeps all unpinned history.
+    pub fn commit_with_limit(&mut self, max_items: i64) -> Result<i64> {
+        if max_items < 0 {
+            return Err(Error::InvalidInput("history limit must not be negative"));
+        }
         let pending = self
             .pending
             .as_ref()
@@ -101,6 +109,9 @@ impl Store {
         sql::INDEX_NAME.execute(&self.db, [id])?;
         sql::DELETE_DUPLICATE.execute(&self.db, [digest.as_slice()])?;
         sql::SET_DIGEST.execute(&self.db, params![digest.as_slice(), id])?;
+        if max_items > 0 {
+            sql::PRUNE.execute(&self.db, [max_items - 1])?;
+        }
         sql::COMMIT_CAPTURE.run(&self.db)?;
 
         self.pending = None;
@@ -110,7 +121,10 @@ impl Store {
     /// Discards an unfinished capture without affecting earlier history.
     pub fn abort(&mut self) -> Result<()> {
         if self.pending.is_some() {
-            sql::ABORT_CAPTURE.run(&self.db)?;
+            // SQLite can already have rolled back after an I/O or transaction error.
+            if !self.db.is_autocommit() {
+                sql::ABORT_CAPTURE.run(&self.db)?;
+            }
             self.pending = None;
         }
         Ok(())

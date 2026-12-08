@@ -1,6 +1,6 @@
 use crate::{Error, Result};
 
-/// Extracts a bounded UTF-8 preview while leaving the original HTML untouched.
+/// Extracts complete paste text from bounded HTML input; display previews are limited separately.
 pub fn html_plain(bytes: &[u8]) -> Result<String> {
     if bytes.len() > 256 * 1024 {
         return Err(Error::LimitExceeded(
@@ -8,13 +8,7 @@ pub fn html_plain(bytes: &[u8]) -> Result<String> {
         ));
     }
 
-    let plain_text = html2text::config::plain_no_decorate().string_from_read(bytes, 1000)?;
-
-    let mut preview_end = plain_text.len().min(64 * 1024);
-    while !plain_text.is_char_boundary(preview_end) {
-        preview_end -= 1;
-    }
-    Ok(plain_text[..preview_end].to_owned())
+    Ok(html2text::config::plain_no_decorate().string_from_read(bytes, 1000)?)
 }
 
 #[cfg(test)]
@@ -30,5 +24,21 @@ mod tests {
 
         assert!(text.contains("Orchard & tea ☕"));
         assert!(!text.contains("evil") && !text.contains("hidden"));
+    }
+
+    #[test]
+    fn html_plain_preserves_unicode_text_beyond_preview_limit() {
+        let body = format!("{} END-OF-CONTENT", "mémoire 🧠 ".repeat(8000));
+        let html = format!("<p>{body}</p>");
+        let text = html_plain(html.as_bytes()).unwrap();
+
+        assert_eq!(text.matches("mémoire").count(), 8000);
+        assert_eq!(text.matches('🧠').count(), 8000);
+        assert!(text.contains("END-OF-CONTENT"));
+    }
+
+    #[test]
+    fn html_plain_rejects_input_over_extraction_limit() {
+        assert!(html_plain(&vec![b'a'; 256 * 1024 + 1]).is_err());
     }
 }

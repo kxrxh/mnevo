@@ -16,6 +16,7 @@ final class AppDelegate: NSObject {
     // MARK: - Application services
 
     let storageQueue = DispatchQueue(label: "dev.kxrxh.mnevo.storage", qos: .userInitiated)
+    let captureQueue = DispatchQueue(label: "dev.kxrxh.mnevo.capture", qos: .utility)
     var storage: Storage!
     var statusItem: NSStatusItem!
     var hotkey: EventHotKeyRef?
@@ -43,6 +44,8 @@ final class AppDelegate: NSObject {
     var lastCount = 0
     var recording = true
     var capturePending = false
+    var captureGeneration = 0
+    var shuttingDown = false
     var restoring = false
     var resultsReady = false
     var renderedQuery: String?

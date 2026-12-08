@@ -11,7 +11,14 @@ extension AppDelegate {
         alert.addButton(withTitle: "Clear History")
         alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
+        clearRecordedHistory()
+    }
+
+    func clearRecordedHistory() {
         guard beginStorageWork("Clearing history…") else { return }
+        // A pre-clear acquisition must not save later or be retried from the current clipboard.
+        captureGeneration += 1
+        lastCount = clipboard.changeCount
         storageQueue.async { [self] in
             do {
                 _ = try storage.json("clear", as: [String: String].self)

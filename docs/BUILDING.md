@@ -62,6 +62,8 @@ To follow one clipboard item through the code:
 
 After startup, storage work runs on `storageQueue`; AppKit updates return to the main queue. Rust owns the buffers returned through the C bridge, and Swift releases them with the matching `ck_*_free` function.
 
+Clipboard acquisition and preview generation run on a separate serial `captureQueue`, using an independent native pasteboard reference. Only one capture is in flight through its save; clearing history cancels earlier acquisitions. Capture and retention cleanup commit in the same transaction.
+
 The database lives at `~/Library/Application Support/Mnevo/history.sqlite`. Preserve the C ABI, stored format identifiers and migration behavior when changing storage. Original clipboard formats stay lossless; thumbnails and preview content have separate limits.
 
 Pins and custom names are metadata; naming never changes the original clipboard bytes. History pages sort by pin status and capture ID, and return a cursor containing both values. Keep that cursor intact when requesting the next page. Pinned items sit outside the history limit and survive Clear History; explicit deletion still removes them.

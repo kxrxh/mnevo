@@ -70,3 +70,119 @@ fn rejects_empty_captures_and_invalid_item_indexes() {
     store.begin("Bad", "Text").unwrap();
     assert!(store.add(10000, "public.png", b"x").is_err());
 }
+
+#[test]
+fn failed_retention_rolls_back_duplicate_and_snippet_changes() {
+    let mut store = store();
+    let pinned = insert(&mut store, "Original", b"same");
+    store.rename(pinned, "Saved snippet").unwrap();
+    let oldest = insert(&mut store, "Oldest", b"oldest");
+    let previous = insert(&mut store, "Previous", b"previous");
+    let before = store.list("", 0).unwrap();
+    store
+        .db
+        .execute_batch(
+            "CREATE TRIGGER fail_retention BEFORE DELETE ON clips WHEN OLD.pinned = 0 BEGIN SELECT RAISE(FAIL, 'retention fixture failure'); END;",
+        )
+        .unwrap();
+
+    store.begin("Repeated", "Text").unwrap();
+    store.add(0, "public.utf8-plain-text", b"same").unwrap();
+    let error = store.commit_with_limit(1).unwrap_err();
+    assert!(error.to_string().contains("maintenance/prune.sql"));
+    store.abort().unwrap();
+
+    let after = store.list("", 0).unwrap();
+    assert_eq!(
+        after.iter().map(|entry| entry.id).collect::<Vec<_>>(),
+        before.iter().map(|entry| entry.id).collect::<Vec<_>>()
+    );
+    assert!(after[0].pinned);
+    assert_eq!(after[0].custom_title.as_deref(), Some("Saved snippet"));
+    assert_eq!(store.list("Saved", 0).unwrap()[0].id, pinned);
+    assert_eq!(
+        store.read(oldest, 0, "public.utf8-plain-text").unwrap(),
+        b"oldest"
+    );
+
+    store
+        .db
+        .execute_batch("DROP TRIGGER fail_retention")
+        .unwrap();
+    store.begin("Repeated", "Text").unwrap();
+    store.add(0, "public.utf8-plain-text", b"same").unwrap();
+    let repeated = store.commit_with_limit(1).unwrap();
+    let retained = store.list("", 0).unwrap();
+    assert_eq!(
+        retained.iter().map(|entry| entry.id).collect::<Vec<_>>(),
+        vec![repeated, previous]
+    );
+    assert_eq!(retained[0].custom_title.as_deref(), Some("Saved snippet"));
+    assert!(store.read(oldest, 0, "public.utf8-plain-text").is_err());
+}
+
+#[test]
+fn atomic_retention_preserves_pins_and_zero_means_unlimited() {
+    let mut store = store();
+    let pinned = insert(&mut store, "Pin", b"pin");
+    store.set_pinned(pinned, true).unwrap();
+    insert(&mut store, "Old", b"old");
+    insert(&mut store, "Middle", b"middle");
+
+    store.begin("Newest", "Text").unwrap();
+    store.add(0, "public.utf8-plain-text", b"newest").unwrap();
+    let newest = store.commit_with_limit(1).unwrap();
+    assert_eq!(
+        store
+            .list("", 0)
+            .unwrap()
+            .iter()
+            .map(|entry| entry.id)
+            .collect::<Vec<_>>(),
+        vec![pinned, newest]
+    );
+
+    store.begin("Unlimited", "Text").unwrap();
+    store
+        .add(0, "public.utf8-plain-text", b"unlimited")
+        .unwrap();
+    store.commit_with_limit(0).unwrap();
+    assert_eq!(store.list("", 0).unwrap().len(), 3);
+}
+
+#[test]
+fn negative_commit_limit_leaves_capture_abortable() {
+    let mut store = store();
+    let previous = insert(&mut store, "Previous", b"keep");
+    store.begin("Invalid", "Text").unwrap();
+    store.add(0, "public.utf8-plain-text", b"invalid").unwrap();
+    assert!(store.commit_with_limit(-1).is_err());
+    store.abort().unwrap();
+    assert_eq!(store.list("", 0).unwrap()[0].id, previous);
+}
+
+#[test]
+fn aborted_retention_recovers_when_sqlite_already_rolled_back() {
+    let mut store = store();
+    let previous = insert(&mut store, "Previous", b"keep");
+    store
+        .db
+        .execute_batch(
+            "CREATE TRIGGER fail_retention BEFORE DELETE ON clips BEGIN SELECT RAISE(ROLLBACK, 'retention fixture rollback'); END;",
+        )
+        .unwrap();
+    store.begin("Pending", "Text").unwrap();
+    store.add(0, "public.utf8-plain-text", b"pending").unwrap();
+    assert!(store.commit_with_limit(1).is_err());
+    store.abort().unwrap();
+    assert_eq!(store.list("", 0).unwrap()[0].id, previous);
+
+    store
+        .db
+        .execute_batch("DROP TRIGGER fail_retention")
+        .unwrap();
+    store.begin("Retry", "Text").unwrap();
+    store.add(0, "public.utf8-plain-text", b"retry").unwrap();
+    let retry = store.commit_with_limit(1).unwrap();
+    assert_eq!(store.list("", 0).unwrap()[0].id, retry);
+}

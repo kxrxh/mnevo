@@ -4,20 +4,46 @@ extension AppDelegate {
     // MARK: - Capture changed clipboard contents
 
     func poll() {
-        guard recording, !capturePending, !restoring else { return }
+        guard recording, !capturePending, !restoring, !shuttingDown else { return }
         let board = clipboard
-        guard board.changeCount != lastCount else { return }
-        lastCount = board.changeCount
+        let changeCount = board.changeCount
+        guard changeCount != lastCount else { return }
+        lastCount = changeCount
+        capturePending = true
+        let generation = captureGeneration
+
+        let name = board.name
+        let source = NSWorkspace.shared.frontmostApplication?.localizedName ?? ""
+        captureQueue.async { [weak self] in
+            let result: Result<ClipboardCapture?, Error> = Result {
+                return try autoreleasepool { try capture(named: name) }
+            }
+            DispatchQueue.main.async {
+                self?.finishCapture(
+                    result, source: source, generation: generation, changeCount: changeCount)
+            }
+        }
+    }
+
+    private func finishCapture(
+        _ result: Result<ClipboardCapture?, Error>, source: String, generation: Int,
+        changeCount: Int
+    ) {
+        guard !shuttingDown, captureGeneration == generation, clipboard.changeCount == changeCount
+        else {
+            capturePending = false
+            return
+        }
 
         do {
-            let snapshot = try autoreleasepool { try capture(board) }
-            guard var snapshot else { return }
-            let source = NSWorkspace.shared.frontmostApplication?.localizedName ?? ""
+            guard var snapshot = try result.get() else {
+                capturePending = false
+                return
+            }
             snapshot.detail = source + (snapshot.detail.isEmpty ? "" : " · \(snapshot.detail)")
-
-            capturePending = true
+            let captured = snapshot
             storageQueue.async { [self] in
-                let result = Result { try autoreleasepool { try storage.save(snapshot) } }
+                let result = Result { try autoreleasepool { try storage.save(captured) } }
                 DispatchQueue.main.async { [self] in
                     capturePending = false
                     switch result {
@@ -36,6 +62,7 @@ extension AppDelegate {
                 }
             }
         } catch {
+            capturePending = false
             captureIssue = error.localizedDescription
             updateHistoryStatus()
         }

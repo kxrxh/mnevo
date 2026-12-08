@@ -114,14 +114,10 @@ final class Storage {
                 try require(result == 1)
             }
 
-            try require(ck_commit(handle) > 0)
+            try require(ck_commit_with_limit(handle, Int64(historyLimit)) > 0)
         } catch {
             _ = ck_abort(handle)
             throw error
-        }
-
-        if historyLimit > 0 {
-            let _: PruneResult = try json("prune", id: Int64(historyLimit), as: PruneResult.self)
         }
     }
 

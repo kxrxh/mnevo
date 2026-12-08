@@ -4,6 +4,50 @@ import XCTest
 @testable import Mnevo
 
 final class ClipboardTests: AppKitTestCase {
+    func testCapturePreservesUTF16OnlyText() throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let content = "mémoire 🧠 UTF16"
+        for (type, encoding) in [
+            ("public.utf16-plain-text", String.Encoding.utf16LittleEndian),
+            ("public.utf16-external-plain-text", String.Encoding.utf16),
+        ] {
+            board.clearContents()
+            let item = NSPasteboardItem()
+            item.setData(content.data(using: encoding)!, forType: NSPasteboard.PasteboardType(type))
+            board.writeObjects([item])
+            guard let saved = try capture(named: board.name) else {
+                throw MnevoError(message: "UTF16-only text was not captured")
+            }
+            try restore(saved.formats, to: board)
+            try require(board.string(forType: .string) == content, "UTF16 text changed on paste")
+        }
+    }
+
+    func testHTMLPlainTextPastePreservesContentBeyondPreviewLimit() throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let html = Data(
+            ("<p>" + String(repeating: "a", count: 70_000) + " END-OF-CONTENT</p>").utf8)
+        let item = NSPasteboardItem()
+        item.setData(html, forType: .html)
+        board.writeObjects([item])
+        guard let snapshot = try capture(named: board.name) else {
+            throw MnevoError(message: "HTML-only clipboard was not captured")
+        }
+
+        try restore(snapshot.formats, to: board)
+        let pasted = board.string(forType: .string) ?? ""
+        try require(
+            pasted.filter { $0 == "a" }.count == 70_000, "Plain-text paste lost HTML content")
+        try require(pasted.contains("END-OF-CONTENT"), "Plain-text paste lost the end of the clip")
+        try require(board.data(forType: .html) == html, "Original HTML must remain unchanged")
+        let previewCount = snapshot.preview?.count ?? 0
+        try require(
+            (1...(64 * 1024)).contains(previewCount),
+            "Complete paste text must not enlarge the display preview")
+    }
+
     func testCaptureAndRestoreSupportedFormats() throws {
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
@@ -20,7 +64,7 @@ final class ClipboardTests: AppKitTestCase {
         let file = NSPasteboardItem()
         file.setData(Data("file:///tmp/a%20b".utf8), forType: .fileURL)
         board.writeObjects([first, image, file])
-        let snapshot = try capture(board)
+        let snapshot = try capture(named: board.name)
         guard let snapshot else {
             throw NSError(
                 domain: "Test", code: 1,
@@ -54,7 +98,7 @@ final class ClipboardTests: AppKitTestCase {
         let original = NSPasteboardItem()
         original.setData(encoded, forType: .png)
         board.writeObjects([original])
-        let captured = try capture(board)
+        let captured = try capture(named: board.name)
         guard let captured, let preview = captured.preview,
             let bitmap = NSBitmapImageRep(data: preview), let thumbnail = captured.thumbnail,
             let small = NSBitmapImageRep(data: thumbnail)
@@ -73,7 +117,7 @@ final class ClipboardTests: AppKitTestCase {
             secret.setString("secret", forType: .string)
             secret.setData(Data(), forType: NSPasteboard.PasteboardType(marker))
             board.writeObjects([secret])
-            let ignored = try capture(board)
+            let ignored = try capture(named: board.name)
             try require(ignored == nil, "secret/transient clip must be skipped")
         }
         for (type, bytes, expected) in [
@@ -90,7 +134,7 @@ final class ClipboardTests: AppKitTestCase {
             let item = NSPasteboardItem()
             item.setData(bytes, forType: type)
             board.writeObjects([item])
-            let rich = try capture(board)
+            let rich = try capture(named: board.name)
             try require(
                 rich?.title.contains(expected) == true, "rich-only clips need readable titles")
             try require(
@@ -105,7 +149,7 @@ final class ClipboardTests: AppKitTestCase {
         unsupported.setData(
             Data([1, 2, 3]), forType: NSPasteboard.PasteboardType("com.apple.webarchive"))
         board.writeObjects([unsupported])
-        let ignored = try capture(board)
+        let ignored = try capture(named: board.name)
         try require(ignored == nil)
     }
 }

@@ -4,6 +4,60 @@ import XCTest
 @testable import Mnevo
 
 final class StorageTests: AppKitTestCase {
+    func testRetentionFailureRollsBackCaptureAndAllowsRetry() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "mnevo-retention-failure-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let path = directory.appendingPathComponent("history.sqlite").path
+        let storage = try Storage(path: path)
+        func clip(_ text: String) -> ClipboardCapture {
+            ClipboardCapture(
+                title: text, kind: "Text",
+                formats: [
+                    ClipboardFormat(item: 0, kind: "public.utf8-plain-text", data: Data(text.utf8))
+                ])
+        }
+        func sql(_ statement: String) throws {
+            let command = Process()
+            command.executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3")
+            command.arguments = [path, statement]
+            try command.run()
+            command.waitUntilExit()
+            try require(command.terminationStatus == 0, "Could not configure the retention fixture")
+        }
+
+        try storage.save(clip("pinned bytes"))
+        let pinned = try XCTUnwrap(storage.page(query: "").entries.first)
+        try storage.rename(pinned.id, name: "Saved snippet")
+        try storage.save(clip("previous"))
+        try storage.setHistoryLimit(1)
+        let before = try storage.page(query: "").entries
+        try sql(
+            """
+            CREATE TRIGGER fail_retention BEFORE DELETE ON clips WHEN OLD.pinned = 0 BEGIN
+                SELECT RAISE(FAIL, 'retention fixture failure');
+            END;
+            """
+        )
+
+        XCTAssertThrowsError(try storage.save(clip("next")))
+        let failed = try storage.page(query: "").entries
+        try require(
+            failed.map(\.id) == before.map(\.id),
+            "A failed retention cleanup must roll back the new capture")
+        try require(failed.first?.customTitle == "Saved snippet" && failed.first?.pinned == true)
+        let keptFormats = try storage.load(pinned.id)
+        try require(keptFormats.first?.data == Data("pinned bytes".utf8))
+
+        try sql("DROP TRIGGER fail_retention")
+        try storage.save(clip("next"))
+        let retried = try storage.page(query: "").entries
+        try require(retried.map(\.title) == ["Saved snippet", "next"])
+        let previous = try storage.page(query: "previous")
+        try require(previous.entries.isEmpty)
+    }
+
     func testFormatsAndPreviewSurviveReopening() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
             "clipkeep-test-\(UUID().uuidString)")

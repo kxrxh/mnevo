@@ -89,6 +89,7 @@ extension AppDelegate: NSApplicationDelegate {
     // MARK: - Shutdown
 
     func applicationWillTerminate(_ notification: Notification) {
+        shuttingDown = true
         timer?.invalidate()
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         pendingSearch?.cancel()

@@ -104,7 +104,12 @@ unsafe extern "C" fn ck_add(
 
 #[no_mangle]
 unsafe extern "C" fn ck_commit(handle: *mut c_void) -> i64 {
-    match borrow_store(handle).and_then(Store::commit) {
+    ck_commit_with_limit(handle, 0)
+}
+
+#[no_mangle]
+unsafe extern "C" fn ck_commit_with_limit(handle: *mut c_void, max_items: i64) -> i64 {
+    match borrow_store(handle).and_then(|store| store.commit_with_limit(max_items)) {
         Ok(id) => id,
         Err(error) => {
             record_error(error);
