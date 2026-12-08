@@ -4,6 +4,14 @@ private final class SettingsDocumentView: NSView {
     override var isFlipped: Bool { true }
 }
 
+private final class SettingsTabViewController: NSTabViewController {
+    var onSelection: ((NSTabViewItem?) -> Void)?
+    override func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
+        super.tabView(tabView, didSelect: tabViewItem)
+        onSelection?(tabViewItem)
+    }
+}
+
 private final class ShortcutRecorder: NSButton {
     var shortcut: KeyboardShortcut? { didSet { refreshTitle() } }
     var onShortcut: ((KeyboardShortcut) -> Void)?
@@ -71,6 +79,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     var onLaunchAtLoginChange: ((Bool) -> String?)?
     var onOpenLoginItemsSettings: (() -> Void)?
     var onWindowBecameKey: (() -> Void)?
+    var onRefreshStorage: (() -> Void)?
+    var onApplyHistoryLimit: ((Int) -> Void)?
+    var onCompactStorage: (() -> Void)?
+    var onClearStorage: (() -> Void)?
+    var onRevealStorage: (() -> Void)?
     private var settings: AppSettings
     private let onChange: (AppSettings) -> String?
     private var recorders: [String: ShortcutRecorder] = [:]
@@ -86,6 +99,13 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private var launchAtLoginNeedsApproval = false
     private var loginStatus: NSTextField?
     private var loginItemsButton: NSButton?
+    private var resetButtons: [NSButton] = []
+    private var storageControls: [NSControl] = []
+    private var storageValues: [String: NSTextField] = [:]
+    private let historyLimitField = NSTextField()
+    private let storageStatus = NSTextField(wrappingLabelWithString: "")
+    private var storageBusy = false
+    private var displayedHistoryLimit: Int?
 
     init(settings: AppSettings, onChange: @escaping (AppSettings) -> String?) {
         self.settings = settings.normalized()
@@ -95,17 +115,25 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         super.init(window: window)
         window.delegate = self
-        let tabs = NSTabViewController()
+        let tabs = SettingsTabViewController()
         tabs.tabStyle = .toolbar
         tabs.transitionOptions = []
         let general = NSTabViewItem(viewController: generalPage())
         general.label = "General"
         general.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: "General")
+        let storage = NSTabViewItem(viewController: storagePage())
+        storage.label = "Storage"
+        storage.identifier = "storage"
+        storage.image = NSImage(systemSymbolName: "internaldrive", accessibilityDescription: "Storage")
         let appearance = NSTabViewItem(viewController: appearancePage())
         appearance.label = "Appearance"
         appearance.image = NSImage(systemSymbolName: "paintpalette", accessibilityDescription: "Appearance")
         tabs.addTabViewItem(general)
+        tabs.addTabViewItem(storage)
         tabs.addTabViewItem(appearance)
+        tabs.onSelection = { [weak self] item in
+            if item?.identifier as? String == "storage" { self?.onRefreshStorage?() }
+        }
         window.contentViewController = tabs
         window.center()
         refresh()
@@ -114,6 +142,43 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     func update(_ settings: AppSettings) {
         self.settings = settings.normalized()
         refresh()
+    }
+    var isStorageTabSelected: Bool {
+        guard let tabs = window?.contentViewController as? NSTabViewController,
+              tabs.tabViewItems.indices.contains(tabs.selectedTabViewItemIndex) else { return false }
+        return tabs.tabViewItems[tabs.selectedTabViewItemIndex].identifier as? String == "storage"
+    }
+    func selectStorageTab() {
+        guard let tabs = window?.contentViewController as? NSTabViewController,
+              let index = tabs.tabViewItems.firstIndex(where: { $0.identifier as? String == "storage" }) else { return }
+        if tabs.selectedTabViewItemIndex == index { onRefreshStorage?() }
+        else { tabs.selectedTabViewItemIndex = index }
+    }
+    func updateStorageUsage(_ usage: StorageUsage) {
+        func bytes(_ value: Int64) -> String { ByteCountFormatter.string(fromByteCount: value, countStyle: .file) }
+        storageValues["storageCount"]?.stringValue = NumberFormatter.localizedString(from: NSNumber(value: usage.count), number: .decimal)
+        storageValues["storageDiskBytes"]?.stringValue = bytes(usage.diskBytes)
+        storageValues["storageRawBytes"]?.stringValue = bytes(usage.rawBytes)
+        storageValues["storageStoredBytes"]?.stringValue = bytes(usage.storedBytes)
+        let saved = max(0, usage.rawBytes - usage.storedBytes)
+        storageValues["storageSavings"]?.stringValue = usage.rawBytes > 0
+            ? "\(Int((Double(saved) / Double(usage.rawBytes) * 100).rounded()))% (\(bytes(saved)))" : "—"
+    }
+    func setStorageBusy(_ busy: Bool, message: String = "", error: String? = nil) {
+        if storageBusy && !busy {
+            historyLimitField.stringValue = String(settings.historyLimit)
+            displayedHistoryLimit = settings.historyLimit
+        }
+        storageBusy = busy
+        storageControls.forEach { $0.isEnabled = !busy }
+        resetButtons.forEach { $0.isEnabled = !busy }
+        storageStatus.stringValue = error ?? message
+        storageStatus.textColor = error == nil ? .secondaryLabelColor : .systemRed
+        storageStatus.isHidden = storageStatus.stringValue.isEmpty
+        if error != nil && isStorageTabSelected {
+            window?.contentView?.layoutSubtreeIfNeeded()
+            storageStatus.scrollToVisible(storageStatus.bounds)
+        }
     }
     func updateLaunchAtLogin(enabled: Bool, note: String, canChange: Bool = true, needsApproval: Bool = false) {
         launchAtLoginEnabled = enabled
@@ -174,6 +239,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         let reset = NSButton(title: "Reset Defaults", target: self, action: #selector(resetDefaults))
         reset.bezelStyle = .rounded
         reset.setContentHuggingPriority(.required, for: .horizontal)
+        resetButtons.append(reset)
         let error = label("", secondary: true)
         error.textColor = .systemRed
         error.maximumNumberOfLines = 2
@@ -322,6 +388,76 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             row("", checkbox("Show image thumbnails", key: "showThumbnails"))
         ])
     }
+    private func storagePage() -> NSViewController {
+        func value(_ key: String) -> NSTextField {
+            let field = label("Loading…")
+            field.identifier = NSUserInterfaceItemIdentifier(key)
+            field.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
+            storageValues[key] = field
+            return field
+        }
+        func button(_ title: String, key: String, action: Selector) -> NSButton {
+            let button = NSButton(title: title, target: self, action: action)
+            button.bezelStyle = .rounded
+            button.identifier = NSUserInterfaceItemIdentifier(key)
+            button.setContentHuggingPriority(.required, for: .horizontal)
+            storageControls.append(button)
+            return button
+        }
+        historyLimitField.identifier = NSUserInterfaceItemIdentifier("historyLimit")
+        historyLimitField.setAccessibilityLabel("Maximum history items")
+        historyLimitField.placeholderString = "0 for Unlimited"
+        historyLimitField.font = .systemFont(ofSize: 13)
+        storageControls.append(historyLimitField)
+        let apply = button("Apply", key: "applyHistoryLimit", action: #selector(applyHistoryLimit))
+        let limit = NSStackView(views: [historyLimitField, apply])
+        limit.spacing = 12
+        historyLimitField.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let refresh = button("Refresh", key: "refreshStorage", action: #selector(refreshStorage))
+        let reveal = button("Show in Finder", key: "revealStorage", action: #selector(revealStorage))
+        let usageActions = NSStackView(views: [refresh, reveal, NSView()])
+        usageActions.spacing = 8
+        let compact = button("Compact Storage", key: "compactStorage", action: #selector(compactStorage))
+        let clear = button("Clear History…", key: "clearStorage", action: #selector(clearStorage))
+        let maintenance = NSStackView(views: [compact, clear, NSView()])
+        maintenance.spacing = 8
+        storageStatus.font = .systemFont(ofSize: 12)
+        storageStatus.identifier = NSUserInterfaceItemIdentifier("storageStatus")
+        storageStatus.isHidden = true
+        return page([
+            heading("Usage"),
+            row("Items:", value("storageCount")),
+            row("Disk usage:", value("storageDiskBytes")),
+            row("Original content:", value("storageRawBytes")),
+            row("Stored content:", value("storageStoredBytes")),
+            row("Space saved:", value("storageSavings")),
+            row("", usageActions),
+            label("Disk usage also includes previews and search data. Compression is automatic.", secondary: true),
+            separator(),
+            heading("History"),
+            row("Maximum items:", limit),
+            label("Use 0 for Unlimited. When a limit is set, the oldest items are removed first.", secondary: true),
+            separator(),
+            heading("Maintenance"),
+            row("", maintenance),
+            label("Compacting returns unused storage space to your Mac.", secondary: true),
+            storageStatus
+        ])
+    }
+    @objc private func applyHistoryLimit() {
+        guard !storageBusy else { return }
+        guard let limit = Int(historyLimitField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)), (0...1_000_000).contains(limit) else {
+            setStorageBusy(false, error: "Enter a whole number from 0 to 1,000,000. Use 0 for Unlimited.")
+            return
+        }
+        storageStatus.stringValue = ""
+        storageStatus.isHidden = true
+        onApplyHistoryLimit?(limit)
+    }
+    @objc private func refreshStorage() { onRefreshStorage?() }
+    @objc private func revealStorage() { onRevealStorage?() }
+    @objc private func compactStorage() { onCompactStorage?() }
+    @objc private func clearStorage() { onClearStorage?() }
     private func apply(_ candidate: AppSettings) {
         let normalized = candidate.normalized()
         if let error = normalized.validationError() ?? onChange(normalized) {
@@ -333,6 +469,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         refresh()
     }
     private func refresh() {
+        if displayedHistoryLimit != settings.historyLimit {
+            historyLimitField.stringValue = String(settings.historyLimit)
+            displayedHistoryLimit = settings.historyLimit
+        }
         recorders["open"]?.shortcut = settings.openShortcut
         recorders["preview"]?.shortcut = settings.previewShortcut
         recorders["delete"]?.shortcut = settings.deleteShortcut
@@ -428,7 +568,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         apply(candidate)
     }
     @objc private func resetDefaults() {
+        guard !storageBusy else { return }
         recorders.values.forEach { $0.stopRecording() }
+        displayedHistoryLimit = nil
         apply(AppSettings())
     }
 }

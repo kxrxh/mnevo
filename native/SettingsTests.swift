@@ -32,6 +32,16 @@ func runSettingsTests() throws {
     try settingsCheck(encodedStartup?["showMenuBarIcon"] as? Bool == false && encodedStartup?["openHistoryOnLaunch"] as? Bool == false,
                       "Hidden menu-bar and quiet-launch choices must survive reopening the settings store")
 
+    defaults.set(Data("{\"historyLimit\":5000}".utf8), forKey: SettingsStore.storageKey)
+    store.save(SettingsStore(defaults: defaults).value)
+    let encodedHistory = try JSONSerialization.jsonObject(with: JSONEncoder().encode(SettingsStore(defaults: defaults).value)) as? [String: Any]
+    try settingsCheck(encodedHistory?["historyLimit"] as? Int == 5000, "The history item limit must survive reopening the settings store")
+    var historyBounds = AppSettings()
+    historyBounds.historyLimit = -1
+    try settingsCheck(historyBounds.normalized().historyLimit == 0, "Negative history limits must normalize to Unlimited")
+    historyBounds.historyLimit = 1_000_001
+    try settingsCheck(historyBounds.normalized().historyLimit == 1_000_000, "History limits must stay within the supported bound")
+
     defaults.set(Data("not JSON".utf8), forKey: SettingsStore.storageKey)
     try settingsCheck(SettingsStore(defaults: defaults).value == AppSettings(), "Corrupt settings must recover to defaults")
     defaults.set(Data("{\"theme\":\"light\",\"fontSize\":\"broken\",\"hoverDelay\":4}".utf8), forKey: SettingsStore.storageKey)
@@ -138,8 +148,90 @@ func runSettingsWindowTests() throws {
     reset.performClick(nil)
     try settingsCheck(loginChanges == changesBeforeReset && login.state == .mixed, "Reset Defaults must not alter the macOS login item")
     controller.window?.close()
+    try runStorageSettingsWindowTests()
     try runSettingsLayoutTests()
     print("PASS: native settings controls apply candidates and visibly revert rejected changes")
+}
+
+private func runStorageSettingsWindowTests() throws {
+    var genericChanges = 0
+    let controller = SettingsWindowController(settings: AppSettings()) { _ in genericChanges += 1; return nil }
+    defer { controller.close() }
+    guard let tabs = controller.window?.contentViewController as? NSTabViewController,
+          let index = tabs.tabViewItems.firstIndex(where: { $0.label == "Storage" }) else {
+        throw SettingsTestFailure(message: "Settings must expose a Storage tab")
+    }
+    var tabRefreshes = 0
+    controller.onRefreshStorage = { tabRefreshes += 1 }
+    controller.selectStorageTab()
+    try settingsCheck(controller.isStorageTabSelected && tabs.selectedTabViewItemIndex == index && tabRefreshes == 1,
+                      "Selecting Storage must expose its page and request fresh usage")
+    tabs.selectedTabViewItemIndex = 0
+    try settingsCheck(!controller.isStorageTabSelected, "Storage visibility must follow the selected native tab")
+    tabs.selectedTabViewItemIndex = index
+    try settingsCheck(tabRefreshes == 2, "Returning to Storage must refresh usage without replacing the native tab delegate")
+    controller.selectStorageTab()
+    try settingsCheck(tabRefreshes == 3, "Opening the already-selected Storage tab must request fresh usage")
+    let page = tabs.tabViewItems[index].viewController!.view
+    func find(_ identifier: String, in view: NSView) -> NSView? {
+        if view.identifier?.rawValue == identifier { return view }
+        return view.subviews.lazy.compactMap { find(identifier, in: $0) }.first
+    }
+    guard let limit = find("historyLimit", in: page) as? NSTextField,
+          let apply = find("applyHistoryLimit", in: page) as? NSButton,
+          let status = find("storageStatus", in: page) as? NSTextField,
+          let refresh = find("refreshStorage", in: page) as? NSButton,
+          let reveal = find("revealStorage", in: page) as? NSButton,
+          let compact = find("compactStorage", in: page) as? NSButton,
+          let clear = find("clearStorage", in: page) as? NSButton else {
+        throw SettingsTestFailure(message: "Storage controls are incomplete")
+    }
+    var requested: [Int] = []
+    controller.onApplyHistoryLimit = { requested.append($0) }
+    for invalid in ["not a number", "-1", "1000001"] {
+        limit.stringValue = invalid
+        apply.performClick(nil)
+        try settingsCheck(requested.isEmpty && !status.isHidden && !status.stringValue.isEmpty,
+                          "Invalid history limits must show an error without reaching storage")
+    }
+    limit.stringValue = "5000"
+    apply.performClick(nil)
+    try settingsCheck(requested == [5000] && genericChanges == 0,
+                      "Apply must send the staged item limit only through its storage callback")
+    var other = AppSettings()
+    other.fontSize = 15
+    controller.update(other)
+    try settingsCheck(limit.stringValue == "5000", "Unrelated preference changes must preserve a typed storage draft")
+
+    controller.setStorageBusy(true, message: "Compacting…")
+    try settingsCheck(!limit.isEnabled && !apply.isEnabled && !refresh.isEnabled && !reveal.isEnabled && !compact.isEnabled && !clear.isEnabled,
+                      "Busy storage operations must disable storage controls")
+    func resetButtons(in view: NSView) -> [NSButton] {
+        let own = (view as? NSButton).flatMap { $0.title == "Reset Defaults" ? $0 : nil }
+        return (own.map { [$0] } ?? []) + view.subviews.flatMap { resetButtons(in: $0) }
+    }
+    let resets = tabs.tabViewItems.flatMap { resetButtons(in: $0.viewController!.view) }
+    try settingsCheck(!resets.isEmpty && resets.allSatisfy { !$0.isEnabled }, "Busy storage must prevent Reset Defaults policy races on every tab")
+    controller.updateStorageUsage(StorageUsage(count: 12, rawBytes: 4000, storedBytes: 1000, diskBytes: 8192))
+    let count = find("storageCount", in: page) as? NSTextField
+    let savings = find("storageSavings", in: page) as? NSTextField
+    try settingsCheck(count?.stringValue == "12" && savings?.stringValue.hasPrefix("75%") == true,
+                      "Storage usage must display supplied item count and compression savings")
+    controller.setStorageBusy(false, error: "Disk error")
+    try settingsCheck(limit.isEnabled && resets.allSatisfy { $0.isEnabled } && limit.stringValue == "0" && status.stringValue == "Disk error" && !status.isHidden,
+                      "A failed operation must restore controls and the saved policy while showing its error")
+
+    var actions: [String] = []
+    controller.onRefreshStorage = { actions.append("refresh") }
+    controller.onRevealStorage = { actions.append("reveal") }
+    controller.onCompactStorage = { actions.append("compact") }
+    controller.onClearStorage = { actions.append("clear") }
+    for button in [refresh, reveal, compact, clear] { button.performClick(nil) }
+    try settingsCheck(actions == ["refresh", "reveal", "compact", "clear"], "Storage buttons must invoke their supplied actions")
+    limit.stringValue = "5000"
+    resets[0].performClick(nil)
+    try settingsCheck(limit.stringValue == "0", "Reset Defaults must discard an uncommitted storage limit draft")
+    print("PASS: Storage stages validated limits, preserves drafts, displays usage and blocks policy races while busy")
 }
 
 func runShortcutRecorderTests() throws {

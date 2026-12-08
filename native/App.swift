@@ -49,8 +49,10 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         if !preview && value.openShortcut != settings.openShortcut {
             if let error = replaceOpenShortcut(value.openShortcut) { return error }
         }
+        let limitChanged = value.historyLimit != settings.historyLimit
         settings = value
         settingsStore?.save(value)
+        if limitChanged { configureHistoryLimit(value.historyLimit) }
         statusItem?.isVisible = value.showMenuBarIcon
         applyAppearance()
         closePreview()
@@ -109,6 +111,8 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
     var copyAfterSearch = false
     var cursor: Int64 = 0
     var pendingHistoryPoint: NSPoint?
+    var storageOperationPending = false
+    var storageRefreshPending = false
     var pendingSearch: DispatchWorkItem?
     var generation = 0
     var previousApp: NSRunningApplication?
@@ -185,6 +189,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
                 timer = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: true) { [weak self] _ in self?.poll() }
                 timer?.tolerance = 0.1
             }
+            configureHistoryLimit(settings.historyLimit)
             if preview || settings.openHistoryOnLaunch { showHistory(nil) }
         } catch { showFatal(error) }
     }
@@ -250,6 +255,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
             menuItem.title = recording ? "Pause Recording" : "Resume Recording"
             return !preview
         }
+        if menuItem.action == #selector(clearHistory(_:)) { return !storageOperationPending }
         return true
     }
     func installMainMenu() {
@@ -297,10 +303,22 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
             }
             settingsWindow?.onLaunchAtLoginChange = { [weak self] enabled in self?.setLaunchAtLogin(enabled) }
             settingsWindow?.onOpenLoginItemsSettings = { SMAppService.openSystemSettingsLoginItems() }
-            settingsWindow?.onWindowBecameKey = { [weak self] in self?.refreshLoginItemSettings() }
+            settingsWindow?.onWindowBecameKey = { [weak self] in
+                self?.refreshLoginItemSettings()
+                self?.refreshStorageUsage()
+            }
+            settingsWindow?.onRefreshStorage = { [weak self] in self?.refreshStorageUsage() }
+            settingsWindow?.onApplyHistoryLimit = { [weak self] in self?.applyHistoryLimit($0) }
+            settingsWindow?.onCompactStorage = { [weak self] in self?.compactStorage() }
+            settingsWindow?.onClearStorage = { [weak self] in self?.clearHistory(nil) }
+            settingsWindow?.onRevealStorage = { [weak self] in
+                guard let path = self?.storage?.path, path != ":memory:" else { return }
+                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+            }
         }
         settingsWindow?.update(settings)
         refreshLoginItemSettings()
+        refreshStorageUsage()
         NSApplication.shared.activate(ignoringOtherApps: true)
         settingsWindow?.showWindow(nil)
         settingsWindow?.window?.makeKeyAndOrderFront(nil)
@@ -369,12 +387,14 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         alert.runModal()
     }
     @objc func clearHistory(_ sender: Any?) {
+        guard !storageOperationPending else { return }
         let alert = NSAlert()
         alert.messageText = "Clear clipboard history?"
         alert.informativeText = "This removes all saved items from Mnevo."
         alert.addButton(withTitle: "Clear History")
         alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard beginStorageWork("Clearing history…") else { return }
         queue.async { [self] in
             do {
                 _ = try storage.json("clear", as: [String: String].self)
@@ -382,8 +402,94 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
                     self.images.removeAllObjects()
                     self.cursor = 0
                     self.reload()
+                    self.finishStorageWork(message: "History cleared.")
                 }
-            } catch { DispatchQueue.main.async { self.message.stringValue = error.localizedDescription } }
+            } catch { DispatchQueue.main.async { self.finishStorageWork(error: error) } }
+        }
+    }
+    func configureHistoryLimit(_ limit: Int) {
+        guard let storage else { return }
+        queue.async { [weak self] in
+            do { try storage.setHistoryLimit(limit) }
+            catch { DispatchQueue.main.async { self?.message.stringValue = error.localizedDescription } }
+        }
+    }
+    func refreshStorageUsage() {
+        guard let storage, !storageRefreshPending else { return }
+        storageRefreshPending = true
+        queue.async { [weak self] in
+            let result = Result { try storage.usage() }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.storageRefreshPending = false
+                switch result {
+                case .success(let usage): self.settingsWindow?.updateStorageUsage(usage)
+                case .failure(let error): self.settingsWindow?.setStorageBusy(self.storageOperationPending, error: error.localizedDescription)
+                }
+            }
+        }
+    }
+    func beginStorageWork(_ message: String) -> Bool {
+        guard storage != nil, !storageOperationPending else { return false }
+        storageOperationPending = true
+        clearButton?.isEnabled = false
+        settingsWindow?.setStorageBusy(true, message: message)
+        return true
+    }
+    func finishStorageWork(message: String = "", error: Error? = nil) {
+        storageOperationPending = false
+        clearButton?.isEnabled = true
+        if let error { self.message.stringValue = error.localizedDescription }
+        settingsWindow?.setStorageBusy(false, message: message, error: error?.localizedDescription)
+        refreshStorageUsage()
+    }
+    func applyHistoryLimit(_ limit: Int) {
+        guard (0...1_000_000).contains(limit), beginStorageWork("Checking history limit…") else { return }
+        queue.async { [self] in
+            let plan = Result { try storage.removalsForLimit(limit) }
+            DispatchQueue.main.async { [self] in
+                switch plan {
+                case .failure(let error): finishStorageWork(error: error)
+                case .success(let count):
+                    if count > 0 {
+                        let alert = NSAlert()
+                        alert.messageText = "Limit history to \(limit) items?"
+                        alert.informativeText = "This will remove older items from your history (currently \(count) over the limit). Future captures will also respect this limit. Removed items cannot be restored."
+                        alert.addButton(withTitle: "Apply Limit")
+                        alert.addButton(withTitle: "Cancel")
+                        guard alert.runModal() == .alertFirstButtonReturn else { finishStorageWork(); return }
+                    }
+                    settingsWindow?.setStorageBusy(true, message: "Applying history limit…")
+                    queue.async { [self] in
+                        let result = Result { try storage.setHistoryLimit(limit) }
+                        DispatchQueue.main.async { [self] in
+                            switch result {
+                            case .failure(let error): finishStorageWork(error: error)
+                            case .success:
+                                settings.historyLimit = limit
+                                settingsStore?.save(settings)
+                                settingsWindow?.update(settings)
+                                images.removeAllObjects()
+                                cursor = 0
+                                reload()
+                                finishStorageWork(message: "History limit saved.")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    func compactStorage() {
+        guard beginStorageWork("Compacting storage…") else { return }
+        queue.async { [self] in
+            let result = Result { try storage.compact() }
+            DispatchQueue.main.async { [self] in
+                switch result {
+                case .success: finishStorageWork(message: "Storage compacted.")
+                case .failure(let error): finishStorageWork(error: error)
+                }
+            }
         }
     }
     func setupHotkey() {
@@ -575,7 +681,9 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
                 DispatchQueue.main.async { [self] in
                     capturePending = false
                     switch result {
-                    case .success: if panel.isVisible && cursor == 0 { reload() }
+                    case .success:
+                        if panel.isVisible && cursor == 0 { reload() }
+                        if settingsWindow?.window?.isVisible == true && settingsWindow?.isStorageTabSelected == true { refreshStorageUsage() }
                     case .failure(let error): message.stringValue = error.localizedDescription
                     }
                 }
@@ -792,19 +900,8 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         sender.title = recording ? "Pause Recording" : "Resume Recording"
     }
     @objc func storageInfo(_ sender: Any?) {
-        queue.async { [self] in
-            do {
-                let stats = try storage.json("stats", as: Statistics.self)
-                DispatchQueue.main.async {
-                    let alert = NSAlert()
-                    alert.messageText = "Local clipboard storage"
-                    let raw = ByteCountFormatter.string(fromByteCount: stats.raw_bytes, countStyle: .file)
-                    let stored = ByteCountFormatter.string(fromByteCount: stats.stored_bytes, countStyle: .file)
-                    alert.informativeText = "\(stats.count) items\nPayloads: \(raw) → \(stored)\nDatabase and search index use additional disk space.\nFile references point to originals; files are not backed up."
-                    alert.runModal()
-                }
-            } catch { DispatchQueue.main.async { self.message.stringValue = error.localizedDescription } }
-        }
+        openSettings(nil)
+        settingsWindow?.selectStorageTab()
     }
     func showFatal(_ error: Error) {
         let alert = NSAlert()
@@ -819,7 +916,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
     static func main() {
         if CommandLine.arguments.contains("--self-test") {
             NSApplication.shared.finishLaunching()
-            do { try runNativeTests(); try runStorageTests(); try runWindowTests(); try runPopupGeometryTests(); try runPointerGeometryTests(); try runPointerPopupTests(); try runControllerTests(); try runSettingsTests(); try runSettingsWindowTests(); try runShortcutRecorderTests(); try runAppearanceTests(); try runStoragePathTests(); try runAppSettingsTests(); try runSearchEditingTests(); try runStartupSettingsTests(); try runDwellTests() }
+            do { try runNativeTests(); try runStorageTests(); try runStorageSettingsTests(); try runStorageControllerTests(); try runWindowTests(); try runPopupGeometryTests(); try runPointerGeometryTests(); try runPointerPopupTests(); try runControllerTests(); try runSettingsTests(); try runSettingsWindowTests(); try runShortcutRecorderTests(); try runAppearanceTests(); try runStoragePathTests(); try runAppSettingsTests(); try runSearchEditingTests(); try runStartupSettingsTests(); try runDwellTests() }
             catch { fputs("FAIL: \(error.localizedDescription)\n", stderr); exit(1) }
             return
         }

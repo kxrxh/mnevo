@@ -107,6 +107,12 @@ unsafe extern "C" fn ck_json(
                 serde_json::json!({})
             }
             "stats" => s.stats()?,
+            "prune-plan" => serde_json::json!({"delete_count":s.prune_plan(id)?}),
+            "prune" => serde_json::json!({"deleted_count":s.prune(id)?}),
+            "compact" => {
+                s.compact()?;
+                serde_json::json!({"ok":true})
+            }
             "checkpoint" => {
                 s.checkpoint()?;
                 serde_json::json!({})
@@ -216,5 +222,45 @@ unsafe extern "C" fn ck_plain_html(data: *const u8, len: usize) -> *mut c_char {
             failure(e);
             std::ptr::null_mut()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn maintenance_json_dispatch_returns_counts_and_rejects_negative_limits() {
+        let mut s = Store::open(Path::new(":memory:")).unwrap();
+        for text in [b"one", b"two"] {
+            s.begin("Entry", "Text").unwrap();
+            s.add(0, "public.utf8-plain-text", text).unwrap();
+            s.commit().unwrap();
+        }
+        let handle = (&mut s as *mut Store).cast();
+        let query = CString::new("").unwrap();
+        let call = |op: &str, limit| {
+            let op = CString::new(op).unwrap();
+            let pointer = unsafe { ck_json(handle, op.as_ptr(), limit, query.as_ptr()) };
+            assert!(
+                !pointer.is_null(),
+                "{}",
+                unsafe { CStr::from_ptr(ck_error()) }.to_string_lossy()
+            );
+            let value: serde_json::Value =
+                serde_json::from_slice(unsafe { CStr::from_ptr(pointer) }.to_bytes()).unwrap();
+            unsafe { ck_string_free(pointer) };
+            value
+        };
+        assert_eq!(call("prune-plan", 1), serde_json::json!({"delete_count":1}));
+        assert_eq!(s.list("", 0).unwrap().len(), 2);
+        assert_eq!(call("prune", 1), serde_json::json!({"deleted_count":1}));
+        assert_eq!(s.list("", 0).unwrap().len(), 1);
+        assert_eq!(call("compact", 0), serde_json::json!({"ok":true}));
+        let op = CString::new("prune").unwrap();
+        assert!(unsafe { ck_json(handle, op.as_ptr(), -1, query.as_ptr()) }.is_null());
+        assert!(unsafe { CStr::from_ptr(ck_error()) }
+            .to_string_lossy()
+            .contains("negative"));
     }
 }

@@ -42,6 +42,7 @@ struct KeyboardShortcut: Codable, Equatable {
 struct AppSettings: Codable, Equatable {
     var showMenuBarIcon = true
     var openHistoryOnLaunch = true
+    var historyLimit = 0
     var openShortcut: KeyboardShortcut? = KeyboardShortcut(keyCode: 9, modifiers: NSEvent.ModifierFlags([.command, .shift]).rawValue)
     var previewShortcut: KeyboardShortcut? = KeyboardShortcut(keyCode: 49, modifiers: 0)
     var deleteShortcut: KeyboardShortcut? = KeyboardShortcut(keyCode: 51, modifiers: 0)
@@ -60,7 +61,7 @@ struct AppSettings: Codable, Equatable {
 
     init() {}
     private enum CodingKeys: String, CodingKey {
-        case showMenuBarIcon, openHistoryOnLaunch, openShortcut, previewShortcut, deleteShortcut, theme, surface, useCustomBackground, backgroundHex, accentHex, opacity, cornerRadius, popupWidth, fontSize, showThumbnails, hoverPreview, hoverDelay
+        case showMenuBarIcon, openHistoryOnLaunch, historyLimit, openShortcut, previewShortcut, deleteShortcut, theme, surface, useCustomBackground, backgroundHex, accentHex, opacity, cornerRadius, popupWidth, fontSize, showThumbnails, hoverPreview, hoverDelay
     }
     init(from decoder: Decoder) throws {
         self.init()
@@ -75,6 +76,7 @@ struct AppSettings: Codable, Equatable {
         }
         showMenuBarIcon = field(.showMenuBarIcon, showMenuBarIcon)
         openHistoryOnLaunch = field(.openHistoryOnLaunch, openHistoryOnLaunch)
+        historyLimit = field(.historyLimit, historyLimit)
         openShortcut = shortcut(.openShortcut, openShortcut)
         previewShortcut = shortcut(.previewShortcut, previewShortcut)
         deleteShortcut = shortcut(.deleteShortcut, deleteShortcut)
@@ -90,6 +92,7 @@ struct AppSettings: Codable, Equatable {
         var fields = encoder.container(keyedBy: CodingKeys.self)
         try fields.encode(showMenuBarIcon, forKey: .showMenuBarIcon)
         try fields.encode(openHistoryOnLaunch, forKey: .openHistoryOnLaunch)
+        try fields.encode(historyLimit, forKey: .historyLimit)
         try fields.encode(openShortcut, forKey: .openShortcut)
         try fields.encode(previewShortcut, forKey: .previewShortcut)
         try fields.encode(deleteShortcut, forKey: .deleteShortcut)
@@ -113,6 +116,7 @@ struct AppSettings: Codable, Equatable {
         result.openShortcut = openShortcut?.normalized
         result.previewShortcut = previewShortcut?.normalized
         result.deleteShortcut = deleteShortcut?.normalized
+        result.historyLimit = min(1_000_000, max(0, historyLimit))
         result.opacity = clamped(opacity, 0.65...1, fallback: 1)
         result.cornerRadius = clamped(cornerRadius, 0...24, fallback: 12)
         result.popupWidth = clamped(popupWidth, 420...720, fallback: 520)

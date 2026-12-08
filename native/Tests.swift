@@ -173,3 +173,44 @@ func runDwellTests() throws {
     controller.panel.close()
     print("PASS: preview requires two seconds still; motion resets the timer; closing releases it")
 }
+
+func runStorageSettingsTests() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("mnevo-retention-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let path = directory.appendingPathComponent("history.sqlite").path
+    let storage = try Storage(path: path)
+    func save(_ text: String) throws {
+        var capture = Capture(title: text, kind: "Text", formats: [ClipFormat(item: 0, kind: "public.utf8-plain-text", data: Data(text.utf8))])
+        capture.preview = Data(text.utf8)
+        try storage.save(capture)
+    }
+    try save("oldest entry")
+    try save("middle entry")
+    try save("newest entry")
+    guard try storage.removalsForLimit(2) == 1 else { throw ClipError(message: "Storage limit plan did not identify the oldest excess entry") }
+    guard try storage.setHistoryLimit(2) == 1 else { throw ClipError(message: "Applying a storage limit did not remove excess history") }
+    guard try storage.json("list", query: "oldest", as: [Entry].self).isEmpty else { throw ClipError(message: "Pruned entries remained searchable") }
+    try save("later entry")
+    let limited = try storage.json("list", as: [Entry].self)
+    guard limited.map(\.title) == ["later entry", "newest entry"] else { throw ClipError(message: "New captures did not enforce the saved limit") }
+    let otherConnection = try Storage(path: path)
+    try otherConnection.save(Capture(title: "external entry", kind: "Text", formats: [ClipFormat(item: 0, kind: "public.utf8-plain-text", data: Data("external entry".utf8))]))
+    guard try storage.removalsForLimit(2) == 1, try storage.setHistoryLimit(2) == 1 else {
+        throw ClipError(message: "Reapplying the same limit did not enforce its deletion plan")
+    }
+    try storage.setHistoryLimit(0)
+    try save("unlimited entry")
+    let usage = try storage.usage()
+    guard usage.count == 3 && usage.diskBytes > 0 && usage.rawBytes >= usage.storedBytes else {
+        throw ClipError(message: "Storage usage did not include current history and disk files")
+    }
+    try storage.compact()
+    let reopened = try Storage(path: path)
+    let entries = try reopened.json("list", as: [Entry].self)
+    guard entries.count == 3, let newest = entries.first,
+          try reopened.load(newest.id).first?.data == Data("unlimited entry".utf8) else {
+        throw ClipError(message: "Compaction did not preserve clipboard payloads")
+    }
+    print("PASS: storage limits remove oldest history, apply to captures, report disk usage and preserve data during compaction")
+}

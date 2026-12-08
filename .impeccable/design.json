@@ -128,8 +128,8 @@
       "name": "Settings toolbar tabs",
       "kind": "nav",
       "refersTo": "settings-toolbar",
-      "description": "Native General and Appearance toolbar tabs in the separate Settings window. Opening Settings hides history and its preview so floating panels do not cover its controls. AppKit owns icons, focus, theme, and selected-tab rendering; this portable illustration records the two destinations.",
-      "html": "<nav class=\"ds-settings-tabs\" aria-label=\"Settings\"><button class=\"ds-settings-tab ds-settings-tab-selected\" type=\"button\" aria-current=\"page\">General</button><button class=\"ds-settings-tab\" type=\"button\">Appearance</button></nav>",
+      "description": "Native General, Storage, and Appearance toolbar tabs in the separate Settings window. Opening Settings hides history and its preview so floating panels do not cover its controls. AppKit owns icons, focus, theme, and selected-tab rendering; this portable illustration records the three destinations.",
+      "html": "<nav class=\"ds-settings-tabs\" aria-label=\"Settings\"><button class=\"ds-settings-tab ds-settings-tab-selected\" type=\"button\" aria-current=\"page\">General</button><button class=\"ds-settings-tab\" type=\"button\">Storage</button><button class=\"ds-settings-tab\" type=\"button\">Appearance</button></nav>",
       "css": ".ds-settings-tabs{display:flex;justify-content:center;gap:8px;padding:12px;background:#292929;color-scheme:dark}.ds-settings-tab{border:0;border-radius:8px;padding:10px 12px;background:transparent;color:GrayText;font:13px system-ui}.ds-settings-tab-selected{background:#3c3c3e;color:#0a84ff}.ds-settings-tab:hover{background:#363638}.ds-settings-tab:active{background:#424244}.ds-settings-tab:focus-visible{outline:2px solid Highlight;outline-offset:2px}"
     },
     {
@@ -143,27 +143,28 @@
   ],
   "narrative": {
     "northStar": "Compact clipboard history",
-    "overview": "Mnevo is a task-focused native macOS utility. Its pinned visual reference is a minimal Maccy-like dark popup: search above one history list, a clear blue selection, visible keyboard shortcuts, and a quiet footer. The content supplies the visual interest.\n\nThe popup supports quick scanning and copying. Larger content appears in one adjacent preview only when requested, keeping the history compact and memory use bounded. A separate native Settings window adjusts shortcuts, preview behavior, and appearance while preserving the compact dark Solid default. Changes apply immediately and persist between launches. This document captures the implemented native interface; the Swift sources are authoritative for AppKit rendering and behavior.",
+    "overview": "Mnevo is a task-focused native macOS utility. Its pinned visual reference is a minimal Maccy-like dark popup: search above one history list, a clear blue selection, visible keyboard shortcuts, and a quiet footer. The content supplies the visual interest.\n\nThe popup supports quick scanning and copying. Larger content appears in one adjacent preview only when requested, keeping the history compact and memory use bounded. A separate native Settings window adjusts shortcuts, preview behavior, storage, and appearance while preserving the compact dark Solid default. General and Appearance changes apply immediately and persist between launches; history limits use Apply. This document captures the implemented native interface; the Swift sources are authoritative for AppKit rendering and behavior.",
     "keyCharacteristics": [
       "Compact dark native popup with a single history list.",
       "Blue selection and right-aligned shortcuts for the first nine rows.",
       "Cached image thumbnails and one on-demand adjacent preview.",
       "System typography, contrast-aware text, and native menus and alerts.",
-      "Native General and Appearance toolbar tabs for persisted settings."
+      "Native General, Storage, and Appearance toolbar tabs for persisted settings."
     ],
     "rules": [
       "The popup header contains only search and More.",
       "Empty history and no-results states use a compact 148-point height; the centered message has 14-point horizontal padding outside the scroll view. The scroll area has a 56-point minimum height.",
       "Populated history requests 90 points plus row heights, with a 220-point floor and a ceiling of the smaller of 640 points or visible screen height minus 60 points.",
       "Preview stays 400 points wide and at least 520 points tall, or matches taller history, with dimensions capped to the visible screen minus 16 points. Images align to the top and scale proportionally down without enlarging the window.",
-      "Opening Settings hides history and its preview."
+      "Opening Settings hides history and its preview.",
+      "Storage shows allocated database/journal/shared-memory disk usage separately from original and stored payload totals. The item limit defaults to 0 (Unlimited), accepts 0–1,000,000, and uses staged Apply with confirmation before pruning existing excess history. The policy removes oldest entries at startup and after captures. Compaction preserves remaining history and reports blocked reclamation. Busy operations disable Storage controls and every Reset Defaults button; usage refreshes on tab selection and captures while Storage is visible."
     ],
     "dos": [
       "Do preserve the compact dark Solid default, one history list, and native system typography.",
       "Do use the configured accent for the selected row and retain the visible ⌘1–9 shortcuts with fully opaque contrasting ink.",
       "Do keep previews adjacent, singular, and loaded on demand.",
       "Do retain semantic native colors or contrast-aware custom Solid ink, accessible names, keyboard actions, and confirmation for clearing history.",
-      "Do keep Settings native, top-aligned, immediately applied, and persisted.",
+      "Do keep Settings native, top-aligned, and persisted; use Apply for history limits.",
       "Do keep row thumbnails bounded and cached rather than decoding full clipboard images for the list."
     ],
     "donts": [

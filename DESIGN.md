@@ -81,14 +81,14 @@ components:
 
 Mnevo is a task-focused native macOS utility. Its pinned visual reference is a minimal Maccy-like dark popup: search above one history list, a clear blue selection, visible keyboard shortcuts, and a quiet footer. The content supplies the visual interest.
 
-The popup supports quick scanning and copying. Larger content appears in one adjacent preview only when requested, keeping the history compact and memory use bounded. A separate native Settings window adjusts shortcuts, preview behavior, and appearance while preserving the compact dark Solid default. Changes apply immediately and persist between launches. This document captures the implemented native interface; the Swift sources are authoritative for AppKit rendering and behavior.
+The popup supports quick scanning and copying. Larger content appears in one adjacent preview only when requested, keeping the history compact and memory use bounded. A separate native Settings window adjusts shortcuts, preview behavior, storage, and appearance while preserving the compact dark Solid default. General and Appearance changes apply immediately and persist between launches; history limits use Apply. This document captures the implemented native interface; the Swift sources are authoritative for AppKit rendering and behavior.
 
 **Key Characteristics:**
 - Compact dark native popup with a single history list.
 - Blue selection and right-aligned shortcuts for the first nine rows.
 - Cached image thumbnails and one on-demand adjacent preview.
 - System typography, contrast-aware text, and native menus and alerts.
-- Native General and Appearance toolbar tabs for persisted settings.
+- Native General, Storage, and Appearance toolbar tabs for persisted settings.
 
 ## Colors
 
@@ -134,7 +134,7 @@ The footer is 22 points high, with 14-point horizontal insets and a 9-point bott
 
 The preview is 400 points wide and at least 520 points tall, or matches its parent history popup height when taller. Its dimensions are capped to the visible screen minus 16 points. It aligns to the parent's top edge where space permits. It opens 8 points to the left of history, moves to the right when the left side does not fit, and clamps to the screen with an 8-point margin. Content has 16-point insets; a separator and a 48-point metadata area sit below it. Images align to the top and scale proportionally down to fit the content area; their natural size cannot enlarge the window. This is a desktop window layout, with no web or mobile breakpoints.
 
-Settings is a separate titled window with General and Appearance toolbar tabs. Its nominal content size is 620 × 600 points. Each page scrolls vertically when needed. A flipped document stays at least as tall as the scroll viewport, with the content stack anchored 24 points below its top and inset 26 points horizontally; extra room stays below the content. Groups have 15-point gaps. Rows align a 132-point label column with a 330-point control column across a 16-point gap. A compact, intrinsic-width Reset Defaults button stays at the bottom left, outside the scroll area, with validation errors alongside it.
+Settings is a separate titled window with General, Storage, and Appearance toolbar tabs. Its nominal content size is 620 × 600 points. Each page scrolls vertically when needed. A flipped document stays at least as tall as the scroll viewport, with the content stack anchored 24 points below its top and inset 26 points horizontally; extra room stays below the content. Groups have 15-point gaps. Rows align a 132-point label column with a 330-point control column across a 16-point gap. A compact, intrinsic-width Reset Defaults button stays at the bottom left, outside the scroll area, with validation errors alongside it.
 
 ## Elevation & Depth
 
@@ -178,15 +178,21 @@ Thumbnail data is generated with a maximum dimension of 256 pixels and accepted 
 
 ### Settings
 
-Settings opens from More, the application menu, or ⌘,. Opening it hides history and its preview so the floating panels do not cover the controls. General and Appearance are native `NSTabViewController` toolbar tabs with gear and palette symbols; controls, focus, separators, and the selected-tab treatment follow AppKit.
+Settings opens from More, the application menu, or ⌘,. Opening it hides history and its preview so the floating panels do not cover the controls. General, Storage, and Appearance are native `NSTabViewController` toolbar tabs with gear, internal-drive, and palette symbols; controls, focus, separators, and the selected-tab treatment follow AppKit.
 
 General starts with Startup controls for menu-bar icon visibility, opening history at launch, and Launch at login. The first two choices persist with app preferences and default to enabled. Login-item state comes from macOS; pending approval uses a mixed checkbox state and explanatory text with a Login Items Settings action. Failed changes show an inline error and preserve the latest system state. Reopening the running app from Finder opens Settings when its icon is hidden. Reset Defaults does not change the system login item.
 
 General also contains Open history, Preview, and Delete shortcut recorders. Defaults are ⇧⌘V, Space, and Delete respectively. Clicking a recorder shows “Type shortcut…”; the next supported key combination is recorded, Escape cancels, Tab leaves the recorder, and the adjacent clear control disables the action. Duplicate and reserved combinations display an inline error without replacing the saved settings. The global Open shortcut is suspended while recording, and an unavailable replacement retains the previous shortcut. Return, Escape, Tab, arrows, ⌘1–9, ⌘, and ⌘Q retain their navigation or application roles. The hover checkbox enables or disables its delay slider.
 
+Storage groups Usage, History, and Maintenance. Usage shows item count, allocated disk space for the database/journal/shared-memory files, original and stored clipboard-payload totals, and the percentage and bytes saved by compression. Previews, search data, and database overhead contribute to disk usage but not the payload comparison. Refresh reloads these values; Show in Finder reveals the database. Selecting Storage and new captures while it is visible also refresh usage. Compression remains automatic.
+
+The Maximum items field accepts whole numbers from 0 to 1,000,000; 0 is the default Unlimited policy. Editing the field stages a draft, and Apply requests the change. If the current history exceeds the requested limit, a confirmation precedes pruning. The saved policy removes oldest entries first at startup and after captures. Unrelated General or Appearance changes preserve an unapplied draft.
+
+Compact Storage reclaims unused database and journal space while preserving remaining history; a blocked checkpoint reports an error rather than claiming reclamation succeeded. Clear History… uses the existing confirmation. Maintenance and limit changes run on the storage queue, show busy/error status, and disable Storage controls and every Reset Defaults button until complete. Storage Info in the popup and menu-bar menus opens this tab.
+
 Appearance contains the theme and surface popups, a custom-background checkbox and color well, a selection color well, opacity, corner radius, popup width, text size, and the thumbnail checkbox. The background color well is enabled only when custom color is selected. Controls apply and save immediately; Reset Defaults restores the default shortcuts, enabled hover preview and thumbnails, and compact dark Solid appearance. The window follows the chosen native theme.
 
-The native Settings captures are [General](docs/settings-general.png) and [Appearance](docs/settings-appearance.png). The Appearance capture demonstrates Liquid Glass selected; Solid remains the default.
+The native Settings captures are [General](docs/settings-general.png), [Storage](docs/settings-storage.png), [Storage maintenance](docs/settings-storage-maintenance.png), and [Appearance](docs/settings-appearance.png). The Appearance capture demonstrates Frosted selected; Solid remains the default.
 
 ## Do's and Don'ts
 
@@ -195,7 +201,7 @@ The native Settings captures are [General](docs/settings-general.png) and [Appea
 - Do use the configured accent for the selected row and retain the visible ⌘1–9 shortcuts with fully opaque contrasting ink.
 - Do keep previews adjacent, singular, and loaded on demand.
 - Do retain semantic native colors or contrast-aware custom Solid ink, accessible names, keyboard actions, and confirmation for clearing history.
-- Do keep Settings native, top-aligned, immediately applied, and persisted.
+- Do keep Settings native, top-aligned, and persisted; use Apply for history limits.
 - Do keep row thumbnails bounded and cached rather than decoding full clipboard images for the list.
 
 ### Don't:

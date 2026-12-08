@@ -1,5 +1,44 @@
 import AppKit
 
+func runStorageControllerTests() throws {
+    let controller = App()
+    controller.storage = try Storage(path: ":memory:")
+    controller.setupWindow()
+    defer { controller.settingsWindow?.close(); controller.panel.close() }
+    controller.storageInfo(nil)
+    guard controller.settingsWindow?.isStorageTabSelected == true else { throw ClipError(message: "Storage Info did not open the Storage tab") }
+    controller.applyHistoryLimit(2)
+    var appearance = controller.settings
+    appearance.fontSize = 17
+    _ = controller.applySettings(appearance)
+    func waitForStorage() -> Bool {
+        let deadline = Date().addingTimeInterval(1)
+        while controller.storageOperationPending && Date() < deadline {
+            _ = RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.01))
+        }
+        return !controller.storageOperationPending
+    }
+    guard waitForStorage(), controller.settings.historyLimit == 2, controller.settings.fontSize == 17 else {
+        throw ClipError(message: "Async storage policy did not save or overwrote newer appearance settings")
+    }
+    try controller.queue.sync {
+        for index in 0..<3 {
+            let text = "Storage controller entry \(index)"
+            try controller.storage.save(Capture(title: text, kind: "Text", formats: [ClipFormat(item: 0, kind: "public.utf8-plain-text", data: Data(text.utf8))]))
+        }
+        guard try controller.storage.usage().count == 2 else { throw ClipError(message: "Controller policy was not enforced by capture storage") }
+    }
+    controller.compactStorage()
+    guard waitForStorage() else { throw ClipError(message: "Async compaction did not complete") }
+    var unlimited = controller.settings
+    unlimited.historyLimit = 0
+    _ = controller.applySettings(unlimited)
+    guard controller.queue.sync(execute: { controller.storage.historyLimit }) == 0 else {
+        throw ClipError(message: "Resetting retention to Unlimited did not update the storage queue")
+    }
+    print("PASS: Storage Info opens its tab, async limits preserve other settings, captures enforce limits and Unlimited resets the policy")
+}
+
 func runPointerPopupTests() throws {
     guard let screen = NSScreen.main else { throw ClipError(message: "Pointer placement requires a screen") }
     let visible = screen.visibleFrame
