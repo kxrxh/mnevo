@@ -1,17 +1,14 @@
-//! Checks embedded SQL against fresh and migrated in-memory schemas during every build.
+//! Checks embedded SQL against the current in-memory schema during every build.
 
 use rusqlite::Connection;
 use std::{error::Error, fs, path::Path};
 
 fn main() -> Result<(), Box<dyn Error>> {
     println!("cargo:rerun-if-changed=sql");
-    println!("cargo:rerun-if-changed=tests/fixtures/legacy_previews.sql");
-    println!("cargo:rerun-if-changed=tests/fixtures/legacy_history.sql");
 
     // Use the bundled SQLite version, never a developer's history database.
     let database = Connection::open_in_memory()?;
     execute_script(&database, Path::new("sql/schema.sql"))?;
-    execute_script(&database, Path::new("sql/scripts/schema/pin_order.sql"))?;
     validate_queries(&database, Path::new("sql/queries"))?;
 
     execute_script(&database, Path::new("sql/scripts/capture/begin.sql"))?;
@@ -20,33 +17,6 @@ fn main() -> Result<(), Box<dyn Error>> {
     execute_script(&database, Path::new("sql/scripts/capture/commit.sql"))?;
 
     execute_script(&database, Path::new("sql/scripts/maintenance/vacuum.sql"))?;
-    execute_script(&database, Path::new("sql/migrations/compact_search.sql"))?;
-    validate_queries(&database, Path::new("sql/queries"))?;
-
-    let legacy_database = Connection::open_in_memory()?;
-    execute_script(
-        &legacy_database,
-        Path::new("tests/fixtures/legacy_previews.sql"),
-    )?;
-    execute_script(
-        &legacy_database,
-        Path::new("sql/migrations/preview_codec.sql"),
-    )?;
-    execute_script(
-        &legacy_database,
-        Path::new("tests/fixtures/legacy_history.sql"),
-    )?;
-    execute_script(&legacy_database, Path::new("sql/schema.sql"))?;
-    execute_script(&legacy_database, Path::new("sql/migrations/pin_column.sql"))?;
-    execute_script(
-        &legacy_database,
-        Path::new("sql/migrations/custom_title_column.sql"),
-    )?;
-    execute_script(
-        &legacy_database,
-        Path::new("sql/scripts/schema/pin_order.sql"),
-    )?;
-    validate_queries(&legacy_database, Path::new("sql/queries"))?;
     Ok(())
 }
 

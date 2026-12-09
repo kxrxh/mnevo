@@ -51,7 +51,7 @@ impl Query {
     }
 }
 
-/// A schema, migration, or transaction script that may contain multiple statements.
+/// A schema or transaction script that may contain multiple statements.
 pub(super) struct Script {
     name: &'static str,
     sql: &'static str,
@@ -125,21 +125,9 @@ query!(CHECKPOINT, "maintenance/checkpoint");
 query!(COUNT, "maintenance/count");
 query!(PRUNE, "maintenance/prune");
 
-// Schema inspection
-
-query!(PREVIEW_COLUMNS, "schema/preview_columns");
-query!(CLIP_COLUMNS, "schema/clip_columns");
-query!(SEARCH_SCHEMA, "schema/search_schema");
-query!(REINDEX_SOURCE, "schema/reindex_source");
-
 // Schema and transaction scripts
 
 script!(SCHEMA, "schema.sql");
-script!(PREVIEW_CODEC, "migrations/preview_codec.sql");
-script!(PIN_COLUMN, "migrations/pin_column.sql");
-script!(CUSTOM_TITLE_COLUMN, "migrations/custom_title_column.sql");
-script!(PIN_ORDER, "scripts/schema/pin_order.sql");
-script!(COMPACT_SEARCH, "migrations/compact_search.sql");
 script!(BEGIN_CAPTURE, "scripts/capture/begin.sql");
 script!(ABORT_CAPTURE, "scripts/capture/abort.sql");
 script!(COMMIT_CAPTURE, "scripts/capture/commit.sql");

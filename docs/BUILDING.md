@@ -40,7 +40,7 @@ mnevo_swift test --filter HistoryStateTests
 | Directory | Responsibility |
 | --- | --- |
 | `core/src/store/` | Capture transactions, history, payloads and maintenance |
-| `core/sql/` | SQLite schema, migrations and parameterized query files |
+| `core/sql/` | SQLite schema and parameterized query files |
 | `core/src/ffi.rs` | C boundary used by Swift |
 | `macos/Sources/Mnevo/Application/` | Entry point, lifecycle, menus, shortcuts and window coordination |
 | `macos/Sources/Mnevo/History/` | History list, search, actions and previews |
@@ -64,13 +64,13 @@ After startup, storage work runs on `storageQueue`; AppKit updates return to the
 
 Clipboard acquisition and preview generation run on a separate serial `captureQueue`, using an independent native pasteboard reference. Only one capture is in flight through its save; clearing history cancels earlier acquisitions. Capture and retention cleanup commit in the same transaction.
 
-The database lives at `~/Library/Application Support/Mnevo/history.sqlite`. Preserve the C ABI, stored format identifiers and migration behavior when changing storage. Original clipboard formats stay lossless; thumbnails and preview content have separate limits.
+The database lives at `~/Library/Application Support/Mnevo/history.sqlite`. Only the current schema is supported; older development schemas are not migrated. Preserve the C ABI and stored format identifiers when changing storage. Original clipboard formats stay lossless; thumbnails and preview content have separate limits.
 
 Pins and custom names are metadata; naming never changes the original clipboard bytes. History pages sort by pin status and capture ID, and return a cursor containing both values. Keep that cursor intact when requesting the next page. Pinned items sit outside the history limit and survive Clear History; explicit deletion still removes them.
 
 Storage uses rollback journaling (`DELETE`) with `synchronous=EXTRA`, chosen for faster image captures in a 100k-entry text/PNG benchmark on macOS. Existing WAL databases are converted by SQLite when opened.
 
-SQL is embedded from `core/sql/`; the build checks every query against fresh and migrated in-memory schemas using the bundled SQLite version. Runtime values are bound separately. The connection caches at most 16 statements and clears their bindings on return. `core/src/error.rs` distinguishes input, state, data and database failures; database errors keep the query filename and original SQLite cause. Row conversions and payload limits are still checked at runtime.
+SQL is embedded from `core/sql/`; the build checks every query against the current in-memory schema using the bundled SQLite version. Runtime values are bound separately. The connection caches at most 16 statements and clears their bindings on return. `core/src/error.rs` distinguishes input, state, data and database failures; database errors keep the query filename and original SQLite cause. Row conversions and payload limits are still checked at runtime.
 
 ## Preview without recording
 

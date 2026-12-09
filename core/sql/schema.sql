@@ -18,6 +18,8 @@ CREATE TABLE IF NOT EXISTS clips (
     stored_bytes INTEGER NOT NULL DEFAULT 0
 );
 
+CREATE INDEX IF NOT EXISTS clips_pin_order ON clips(pinned DESC, id DESC);
+
 -- Original pasteboard formats: codec 0 is raw, codec 1 is lossless Zstd.
 CREATE TABLE IF NOT EXISTS reps (
     id INTEGER PRIMARY KEY,

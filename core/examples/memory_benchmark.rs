@@ -82,7 +82,7 @@ fn save_fixture(path: &Path, pattern: &str, kind: &str, size: usize) -> Result<(
 }
 
 fn read_fixture(path: &Path, pattern: &str, kind: &str, size: usize) -> Result<()> {
-    // Validate the fixture read-only before Store::open can run schema migrations.
+    // Validate the fixture read-only before Store::open can initialize the schema.
     let fixture = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     let (count, title): (i64, Option<String>) =
         fixture.query_row("SELECT COUNT(*), MIN(title) FROM clips", [], |row| {
