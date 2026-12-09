@@ -18,6 +18,8 @@ Hold still over an item for a preview, or press **Space** while browsing. Open s
 
 Right-click an item to pin it or give it a name. Naming also pins it. Pinned items survive history cleanup; you can still delete them individually.
 
+Choose **Check for Updates…** from More or the menu-bar menu. Homebrew installations can update in this window; **Restart Mnevo** switches to the installed update while keeping your history and preferences. DMG installations get a download link and the same restart action after replacing the app.
+
 <img src="docs/images/settings.png" width="520" alt="Appearance settings with a live preview">
 
 ## Install

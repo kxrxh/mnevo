@@ -28,6 +28,7 @@ extension AppDelegate: NSMenuItemValidation, NSMenuDelegate {
         addAction(optionsMenu, "Pause Recording", #selector(toggleRecording(_:)))
         addAction(optionsMenu, "Storage Info", #selector(storageInfo(_:)))
         addAction(optionsMenu, "Quick Guide…", #selector(openGuide(_:)))
+        addAction(optionsMenu, "Check for Updates…", #selector(checkForUpdates(_:)))
         addAction(optionsMenu, "About Mnevo", #selector(about(_:)))
         optionsMenu.delegate = self
 
@@ -39,6 +40,7 @@ extension AppDelegate: NSMenuItemValidation, NSMenuDelegate {
         addAction(statusMenu, "Clear History…", #selector(clearHistory(_:)))
         statusMenu.addItem(.separator())
         addAction(statusMenu, "Quick Guide…", #selector(openGuide(_:)))
+        addAction(statusMenu, "Check for Updates…", #selector(checkForUpdates(_:)))
         addAction(statusMenu, "About Mnevo", #selector(about(_:)))
 
         for menu in [optionsMenu, statusMenu] {
@@ -87,6 +89,7 @@ extension AppDelegate: NSMenuItemValidation, NSMenuDelegate {
     // MARK: - Available actions
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(checkForUpdates(_:)) { return !preview }
         if menuItem.action == #selector(togglePinSelected(_:)) {
             guard let entry = entryForAction(menuItem) else { return false }
             menuItem.title = entry.pinned ? "Unpin" : "Pin to Top"

@@ -8,6 +8,10 @@ extension AppDelegate {
         let aboutItem = appMenu.addItem(
             withTitle: "About Mnevo", action: #selector(about(_:)), keyEquivalent: "")
         aboutItem.target = self
+        let updatesItem = appMenu.addItem(
+            withTitle: "Check for Updates…", action: #selector(checkForUpdates(_:)),
+            keyEquivalent: "")
+        updatesItem.target = self
         appMenu.addItem(.separator())
         let settingsItem = appMenu.addItem(
             withTitle: "Settings…", action: #selector(openSettings(_:)), keyEquivalent: ",")

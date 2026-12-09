@@ -62,6 +62,8 @@ To follow one clipboard item through the code:
 
 After startup, storage work runs on `storageQueue`; AppKit updates return to the main queue. Rust owns the buffers returned through the C bridge, and Swift releases them with the matching `ck_*_free` function.
 
+Update checks run only when requested, using GitHub’s latest-release endpoint. Homebrew updates run separately from storage and capture work. A restart helper waits for the old PID to exit, so the existing shutdown path finishes queued saves and closes storage before Launch Services opens the new app.
+
 Clipboard acquisition and preview generation run on a separate serial `captureQueue`, using an independent native pasteboard reference. Only one capture is in flight through its save; clearing history cancels earlier acquisitions. Capture and retention cleanup commit in the same transaction.
 
 The database lives at `~/Library/Application Support/Mnevo/history.sqlite`. Only the current schema is supported; older development schemas are not migrated. Preserve the C ABI and stored format identifiers when changing storage. Original clipboard formats stay lossless; thumbnails and preview content have separate limits.

@@ -1,0 +1,102 @@
+import AppKit
+import XCTest
+
+@testable import Mnevo
+
+final class UpdateWindowTests: AppKitTestCase {
+    private func captureWindowSnapshotsIfRequested() throws {
+        guard let directory = ProcessInfo.processInfo.environment["MNEVO_UI_SNAPSHOT_DIR"] else {
+            return
+        }
+        let previousIcon = NSApplication.shared.applicationIconImage
+        let resources = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Resources/Mnevo.png")
+        NSApplication.shared.applicationIconImage = NSImage(contentsOf: resources)
+        defer { NSApplication.shared.applicationIconImage = previousIcon }
+        let updater = AppUpdater(
+            bundleURL: URL(fileURLWithPath: "/tmp/Mnevo-update-window-test.app"),
+            running: UpdateVersion(number: "0.3.2", build: 5))
+        let controller = UpdateWindowController(updater: updater) {}
+        defer { controller.close() }
+        let states: [(String, UpdateWindowController.State)] = [
+            ("available", .available(MnevoRelease(version: "0.3.3"), homebrew: true)),
+            ("restart", .ready(UpdateVersion(number: "0.3.3", build: 6))),
+            (
+                "error",
+                .failed(
+                    "Homebrew couldn’t finish the update. Run brew update in Terminal for details, then try again."
+                )
+            ),
+            ("installing", .installing),
+        ]
+        try FileManager.default.createDirectory(
+            atPath: directory, withIntermediateDirectories: true)
+        for (theme, name) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            controller.window?.appearance = NSAppearance(named: name)
+            for (stateName, state) in states {
+                controller.render(state)
+                controller.showWindow(nil)
+                controller.window?.makeKeyAndOrderFront(nil)
+                controller.window?.displayIfNeeded()
+                _ = pump(until: { false }, timeout: 0.1)
+                let capture = Process()
+                capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+                capture.arguments = [
+                    "-x", "-l\(try XCTUnwrap(controller.window).windowNumber)",
+                    URL(fileURLWithPath: directory).appendingPathComponent(
+                        "\(stateName)-\(theme).png"
+                    ).path,
+                ]
+                try capture.run()
+                capture.waitUntilExit()
+                XCTAssertEqual(capture.terminationStatus, 0)
+            }
+        }
+    }
+
+    func testUpdateStatesExposeTheirActionsAndKeepControlsInsideTheWindow() throws {
+        let updater = AppUpdater(
+            bundleURL: URL(fileURLWithPath: "/tmp/Mnevo-update-window-test.app"),
+            running: UpdateVersion(number: "0.3.2", build: 5))
+        var restarted = false
+        let controller = UpdateWindowController(updater: updater) { restarted = true }
+        defer { controller.close() }
+        for (state, title, enabled) in [
+            (UpdateWindowController.State.checking, "Checking…", false),
+            (.current, "Check Again", true),
+            (.available(MnevoRelease(version: "0.3.3"), homebrew: true), "Update Mnevo", true),
+            (.available(MnevoRelease(version: "0.3.3"), homebrew: false), "Download Update", true),
+            (.installing, "Installing…", false),
+            (.failed("No internet connection. Try again when you’re online."), "Try Again", true),
+            (.ready(UpdateVersion(number: "0.3.3", build: 6)), "Restart Mnevo", true),
+        ] {
+            controller.render(state)
+            XCTAssertEqual(controller.primaryButton.title, title)
+            XCTAssertEqual(controller.primaryButton.isEnabled, enabled)
+            let content = try XCTUnwrap(controller.window?.contentView)
+            content.layoutSubtreeIfNeeded()
+            for view in [controller.primaryButton, controller.message, controller.heading] {
+                XCTAssertTrue(
+                    content.bounds.insetBy(dx: -1, dy: -1).contains(
+                        view.convert(view.bounds, to: content)))
+            }
+        }
+        controller.primaryButton.performClick(nil)
+        XCTAssertTrue(restarted)
+        XCTAssertFalse(controller.primaryButton.isEnabled)
+        try captureWindowSnapshotsIfRequested()
+    }
+
+    func testUpdateActionIsPresentInBothHistoryMenus() throws {
+        let controller = AppDelegate()
+        controller.setupMenu()
+        defer { NSStatusBar.system.removeStatusItem(controller.statusItem) }
+        for menu in [controller.optionsMenu, controller.statusMenu] {
+            let item = try XCTUnwrap(
+                menu.items.first { $0.action == #selector(AppDelegate.checkForUpdates(_:)) })
+            XCTAssertEqual(item.title, "Check for Updates…")
+            XCTAssertTrue(item.target === controller)
+        }
+    }
+}

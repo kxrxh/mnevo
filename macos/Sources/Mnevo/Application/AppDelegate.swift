@@ -10,6 +10,8 @@ final class AppDelegate: NSObject {
     var settingsWindow: SettingsWindowController?
     var snippetEditor: SnippetNameSheet?
     var helpWindow: HelpWindowController?
+    var updateWindow: UpdateWindowController?
+    let runningVersion = UpdateVersion.current
     var openShortcutIssue: String?
     var captureIssue: String?
 
