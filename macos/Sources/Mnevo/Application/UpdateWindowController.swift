@@ -40,7 +40,12 @@ final class UpdateWindowController: NSWindowController, NSWindowDelegate {
         super.init(window: window)
         window.delegate = self
 
-        let icon = NSImageView(image: NSApplication.shared.applicationIconImage ?? NSImage())
+        // Avoid IconServices: resolving the application icon can block the main thread.
+        let iconURL = updater.bundleURL.appendingPathComponent("Contents/Resources/Mnevo.icns")
+        let icon = NSImageView(
+            image: NSImage(contentsOf: iconURL)
+                ?? NSImage(systemSymbolName: "arrow.down.circle", accessibilityDescription: "Mnevo")
+                ?? NSImage())
         icon.imageScaling = .scaleProportionallyDown
         heading.font = .systemFont(ofSize: 17, weight: .semibold)
         heading.maximumNumberOfLines = 2

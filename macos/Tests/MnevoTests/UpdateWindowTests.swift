@@ -8,14 +8,16 @@ final class UpdateWindowTests: AppKitTestCase {
         guard let directory = ProcessInfo.processInfo.environment["MNEVO_UI_SNAPSHOT_DIR"] else {
             return
         }
-        let previousIcon = NSApplication.shared.applicationIconImage
-        let resources = URL(fileURLWithPath: #filePath)
+        let sourceIcon = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Resources/Mnevo.png")
-        NSApplication.shared.applicationIconImage = NSImage(contentsOf: resources)
-        defer { NSApplication.shared.applicationIconImage = previousIcon }
+            .appendingPathComponent("Resources/Mnevo.icns")
+        let bundle = URL(fileURLWithPath: directory).appendingPathComponent("Mnevo.app")
+        let resources = bundle.appendingPathComponent("Contents/Resources")
+        try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
+        try Data(contentsOf: sourceIcon).write(to: resources.appendingPathComponent("Mnevo.icns"))
+        defer { try? FileManager.default.removeItem(at: bundle) }
         let updater = AppUpdater(
-            bundleURL: URL(fileURLWithPath: "/tmp/Mnevo-update-window-test.app"),
+            bundleURL: bundle,
             running: UpdateVersion(number: "0.3.2", build: 5))
         let controller = UpdateWindowController(updater: updater) {}
         defer { controller.close() }
