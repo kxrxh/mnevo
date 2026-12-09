@@ -4,6 +4,56 @@ import XCTest
 @testable import Mnevo
 
 final class PreviewTests: AppKitTestCase {
+    func testSpacePreviewsEmptySearchWithoutInterruptingSearchText() throws {
+        let controller = AppDelegate()
+        controller.storage = try Storage(path: ":memory:")
+        try controller.storage.save(
+            ClipboardCapture(
+                title: "Preview text", kind: "Text",
+                formats: [
+                    ClipboardFormat(
+                        item: 0, kind: "public.utf8-plain-text", data: Data("Preview text".utf8))
+                ]))
+        controller.setupWindow()
+        defer {
+            controller.pendingSearch?.cancel()
+            controller.closePreview()
+            controller.storageQueue.sync {}
+            controller.panel.close()
+        }
+        controller.panel.orderFront(nil)
+        controller.reload(immediate: true)
+        try require(pump(until: { controller.resultsReady }, timeout: 5), "History did not load")
+        controller.panel.makeFirstResponder(controller.search)
+        controller.search.selectText(nil)
+        let editor = try XCTUnwrap(controller.search.currentEditor() as? NSTextView)
+        let space = try XCTUnwrap(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                windowNumber: controller.panel.windowNumber, context: nil,
+                characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49))
+
+        try require(
+            controller.handleLocalShortcut(space),
+            "Space must preview the selected result when the focused search is empty")
+        try require(
+            pump(until: { controller.previewPane?.isVisible == true }, timeout: 2),
+            "Space did not open the preview")
+        XCTAssertEqual(controller.previewPane?.text.string, "Preview text")
+        XCTAssertEqual(editor.string, "")
+
+        controller.closePreview()
+        controller.panel.makeFirstResponder(controller.search)
+        controller.search.selectText(nil)
+        let searchEditor = try XCTUnwrap(controller.search.currentEditor() as? NSTextView)
+        searchEditor.insertText("two", replacementRange: searchEditor.selectedRange())
+        XCTAssertFalse(controller.handleLocalShortcut(space), "Search phrases must allow spaces")
+        searchEditor.keyDown(with: space)
+        searchEditor.insertText("words", replacementRange: searchEditor.selectedRange())
+        XCTAssertEqual(searchEditor.string, "two words")
+        XCTAssertNil(controller.previewPane)
+    }
+
     func testQueuedPreviewRemainsCancellableUntilStorageIsAvailable() throws {
         let controller = AppDelegate()
         controller.storage = try Storage(path: ":memory:")
