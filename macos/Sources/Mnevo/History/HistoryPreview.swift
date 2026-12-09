@@ -54,34 +54,32 @@ extension AppDelegate: NSWindowDelegate {
         let requestGeneration = previewGeneration
 
         let work = DispatchWorkItem { [weak self] in
-            guard let self, self.panel.isVisible else { return }
-            self.storageQueue.async {
-                let info = try? self.storage.json(
-                    "preview-info", id: entry.id, as: PreviewInfo.self)
-                let bytes =
-                    info == nil
-                    ? nil
-                    : try? self.storage.data(entry.id, item: 0, kind: "local.clipkeep.preview")
-                DispatchQueue.main.async {
-                    guard self.previewGeneration == requestGeneration, self.panel.isVisible,
-                        self.hoveredID == entry.id
-                    else { return }
-                    self.shownPreviewID = entry.id
-                    let pane = self.previewPane ?? PreviewPane()
-                    self.previewPane = pane
-                    pane.onEscape = { [weak owner = self] in owner?.closePreview() }
-                    pane.applyAppearance(self.settings)
-                    pane.show(entry: entry, info: info, bytes: bytes, beside: self.panel)
-                    if focus {
-                        pane.makeKeyAndOrderFront(nil)
-                        pane.makeFirstResponder(pane.text)
-                    }
+            guard let self else { return }
+            let info = try? self.storage.json(
+                "preview-info", id: entry.id, as: PreviewInfo.self)
+            let bytes =
+                info == nil
+                ? nil
+                : try? self.storage.data(entry.id, item: 0, kind: "local.clipkeep.preview")
+            DispatchQueue.main.async {
+                guard self.previewGeneration == requestGeneration, self.panel.isVisible,
+                    self.hoveredID == entry.id
+                else { return }
+                self.shownPreviewID = entry.id
+                let pane = self.previewPane ?? PreviewPane()
+                self.previewPane = pane
+                pane.onEscape = { [weak owner = self] in owner?.closePreview() }
+                pane.applyAppearance(self.settings)
+                pane.show(entry: entry, info: info, bytes: bytes, beside: self.panel)
+                if focus {
+                    pane.makeKeyAndOrderFront(nil)
+                    pane.makeFirstResponder(pane.text)
                 }
             }
         }
 
         pendingPreview = work
-        DispatchQueue.main.asyncAfter(
+        storageQueue.asyncAfter(
             deadline: .now() + (delay ?? settings.hoverDelay), execute: work)
     }
 

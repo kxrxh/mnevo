@@ -4,6 +4,37 @@ import XCTest
 @testable import Mnevo
 
 final class PreviewTests: AppKitTestCase {
+    func testQueuedPreviewRemainsCancellableUntilStorageIsAvailable() throws {
+        let controller = AppDelegate()
+        controller.storage = try Storage(path: ":memory:")
+        controller.setupWindow()
+        controller.rows = [
+            HistoryEntry(id: 1, title: "Queued", kind: "Text", rawBytes: 0, storedBytes: 0)
+        ]
+        controller.table.reloadData()
+        controller.panel.orderFront(nil)
+        let gate = DispatchSemaphore(value: 0)
+        controller.storageQueue.async { gate.wait() }
+        defer {
+            gate.signal()
+            controller.storageQueue.sync {}
+            controller.closePreview()
+            controller.panel.close()
+        }
+
+        controller.hoverRow(0, delay: 0)
+        let pending = try XCTUnwrap(controller.pendingPreview)
+        var completed = false
+        pending.notify(queue: .main) { completed = true }
+        try require(
+            !pump(until: { completed }, timeout: 0.1),
+            "Preview work must remain queued and cancellable while storage is busy")
+        controller.closePreview()
+        gate.signal()
+        try require(pump(until: { completed }, timeout: 1), "Cancelled preview did not finish")
+        try require(controller.previewPane == nil, "Cancelled preview was presented")
+    }
+
     func testSourceAppIconAndUnknownSourceFallback() throws {
         let parent = NSPanel(
             contentRect: NSRect(x: 0, y: 0, width: 400, height: 480),

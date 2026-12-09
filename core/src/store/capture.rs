@@ -4,7 +4,7 @@ use super::{sql, PendingCapture, Store, INCREMENTAL_BLOB_THRESHOLD};
 use crate::{Error, Result, MAX_REPRESENTATION};
 use rusqlite::{blob::ZeroBlob, params, Connection, ToSql, MAIN_DB};
 use sha2::{Digest, Sha256};
-use std::io::Write;
+use std::io::{self, Read, Write};
 
 const MAX_CAPTURE: usize = 128 * 1024 * 1024;
 
@@ -154,8 +154,28 @@ fn compress_if_useful(kind: &str, data: &[u8]) -> Result<Option<Vec<u8>>> {
         return Ok(None);
     }
 
-    // Release rejected output before SQLite needs buffers for the raw payload.
-    Ok(Some(zstd::bulk::compress(data, 1)?).filter(|bytes| bytes.len() + 32 < data.len()))
+    // Keep speculative output bounded; large useful output is encoded again at its known size.
+    let mut encoder = zstd::stream::read::Encoder::new(data, 1)?;
+    let mut compressed = Vec::new();
+    encoder
+        .by_ref()
+        .take(1024 * 1024)
+        .read_to_end(&mut compressed)?;
+    let remaining = io::copy(&mut encoder, &mut io::sink())? as usize;
+    drop(encoder);
+    let size = compressed.len() + remaining;
+    if size + 32 >= data.len() {
+        return Ok(None);
+    }
+    if remaining > 0 {
+        compressed.clear();
+        compressed.reserve_exact(size);
+        io::copy(
+            &mut zstd::stream::read::Encoder::new(data, 1)?,
+            &mut compressed,
+        )?;
+    }
+    Ok(Some(compressed))
 }
 
 fn write_blob(connection: &Connection, representation_id: i64, bytes: &[u8]) -> Result<()> {
@@ -168,4 +188,21 @@ fn write_blob(connection: &Connection, representation_id: i64, bytes: &[u8]) -> 
     written?;
     closed.map_err(|error| Error::database("write clipboard payload", error))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::compress_if_useful;
+
+    #[test]
+    fn small_compressed_output_does_not_retain_an_input_sized_allocation() {
+        let bytes = vec![b'a'; 8 * 1024 * 1024];
+        let compressed = compress_if_useful("public.rtf", &bytes).unwrap().unwrap();
+
+        assert!(compressed.capacity() <= 1024 * 1024);
+        assert_eq!(
+            zstd::bulk::decompress(&compressed, bytes.len()).unwrap(),
+            bytes
+        );
+    }
 }

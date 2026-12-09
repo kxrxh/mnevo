@@ -50,11 +50,6 @@ extension AppDelegate {
                     case .success:
                         captureIssue = nil
                         if panel.isVisible && cursor == nil && snippetEditor == nil { reload() }
-                        if settingsWindow?.window?.isVisible == true
-                            && settingsWindow?.isStorageTabSelected == true
-                        {
-                            refreshStorageUsage()
-                        }
                     case .failure(let error):
                         captureIssue = error.localizedDescription
                         updateHistoryStatus()

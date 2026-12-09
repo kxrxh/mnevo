@@ -4,6 +4,27 @@ import XCTest
 @testable import Mnevo
 
 final class StorageSettingsTests: AppKitTestCase {
+    func testUsageIsOnlyLoadedForTheStorageTab() throws {
+        let controller = AppDelegate()
+        controller.storage = try Storage(path: ":memory:")
+        defer { controller.settingsWindow?.close() }
+
+        controller.refreshStorageUsage()
+        try require(!controller.storageRefreshPending, "Closed settings must not query usage")
+        controller.settingsWindow = SettingsWindowController(settings: controller.settings) {
+            _ in nil
+        }
+        controller.refreshStorageUsage()
+        try require(!controller.storageRefreshPending, "The General tab must not query usage")
+        controller.settingsWindow?.selectStorageTab()
+        controller.refreshStorageUsage()
+        try require(controller.storageRefreshPending, "The Storage tab must request usage")
+        try require(
+            pump(until: { !controller.storageRefreshPending }, timeout: 1),
+            "Storage usage did not finish loading")
+        try require(controller.settingsWindow?.storageValues["storageCount"]?.stringValue == "0")
+    }
+
     func testStorageDraftsUsageBusyStateAndReset() throws {
         var genericChanges = 0
         let controller = SettingsWindowController(settings: AppSettings()) { _ in

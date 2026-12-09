@@ -44,7 +44,8 @@ extension AppDelegate {
     }
 
     func refreshStorageUsage() {
-        guard let storage, !storageRefreshPending else { return }
+        guard settingsWindow?.isStorageTabSelected == true, let storage, !storageRefreshPending
+        else { return }
         storageRefreshPending = true
         storageQueue.async { [weak self] in
             let result = Result { try storage.usage() }

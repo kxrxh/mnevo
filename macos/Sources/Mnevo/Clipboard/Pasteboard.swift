@@ -195,19 +195,33 @@ private func addImagePreviews(to result: inout ClipboardCapture) {
             $0.kind)
     }),
         let source = CGImageSourceCreateWithData(
-            image.data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary)
+            image.data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+        let previewImage = CGImageSourceCreateThumbnailAtIndex(
+            source, 0,
+            [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 1024,
+                kCGImageSourceShouldCacheImmediately: true,
+            ] as CFDictionary)
     {
         func scaled(_ size: Int) -> Data? {
-            guard
-                let cgImage = CGImageSourceCreateThumbnailAtIndex(
-                    source, 0,
-                    [
-                        kCGImageSourceCreateThumbnailFromImageAlways: true,
-                        kCGImageSourceCreateThumbnailWithTransform: true,
-                        kCGImageSourceThumbnailMaxPixelSize: size,
-                        kCGImageSourceShouldCacheImmediately: false,
-                    ] as CFDictionary)
-            else { return nil }
+            var cgImage = previewImage
+            if max(previewImage.width, previewImage.height) > size {
+                let scale = Double(size) / Double(max(previewImage.width, previewImage.height))
+                let width = max(1, Int((Double(previewImage.width) * scale).rounded()))
+                let height = max(1, Int((Double(previewImage.height) * scale).rounded()))
+                guard
+                    let context = CGContext(
+                        data: nil, width: width, height: height, bitsPerComponent: 8,
+                        bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+                else { return nil }
+                context.interpolationQuality = .high
+                context.draw(previewImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+                guard let thumbnail = context.makeImage() else { return nil }
+                cgImage = thumbnail
+            }
             return NSBitmapImageRep(cgImage: cgImage).representation(using: .png, properties: [:])
         }
         if let thumbnail = scaled(256), thumbnail.count <= 128 * 1024 {
