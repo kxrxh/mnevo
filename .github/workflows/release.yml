@@ -62,7 +62,30 @@ jobs:
           PY
 
       - name: Run checks
-        run: ./scripts/test.sh
+        timeout-minutes: 12
+        run: |
+          python3 - <<'PY'
+          import os, signal, subprocess
+
+          checks = subprocess.Popen(['./scripts/test.sh'], start_new_session=True)
+          try:
+              raise SystemExit(checks.wait(timeout=600))
+          except subprocess.TimeoutExpired:
+              print('Checks exceeded 10 minutes; sampling XCTest before stopping.', flush=True)
+              processes = subprocess.run(['pgrep', '-x', 'xctest'], capture_output=True, text=True)
+              for pid in processes.stdout.split():
+                  try:
+                      subprocess.run(['sample', pid, '5', '-file', '/dev/stdout'], timeout=15)
+                  except subprocess.TimeoutExpired:
+                      print(f'Could not finish sampling XCTest {pid}.', flush=True)
+              os.killpg(checks.pid, signal.SIGTERM)
+              try:
+                  checks.wait(timeout=10)
+              except subprocess.TimeoutExpired:
+                  os.killpg(checks.pid, signal.SIGKILL)
+                  checks.wait()
+              raise SystemExit(124)
+          PY
 
       - name: Build and verify installer
         env:
