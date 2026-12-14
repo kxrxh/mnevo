@@ -28,9 +28,12 @@ swift format format --in-place --recursive macos/Package.swift macos/Sources mac
 
 The checks include Rust tests, Clippy, rustfmt, Swift formatting and XCTest. Native tests use temporary storage, private pasteboards and isolated preferences. Run them in a logged-in desktop session.
 
-For a focused Swift test after building the Rust library:
+The [Lint](../.github/workflows/lint.yml) and [Tests](../.github/workflows/tests.yml) workflows run independently on pull requests and pushes to `main`. You can also start either workflow from Actions. Each workflow runs Rust on Linux and Swift on macOS, with separate results and logs.
+
+To run an individual check locally, pass `--lint-rust`, `--lint-swift` or `--test-rust` to `./scripts/test.sh`. For a focused Swift test, build the native Rust library first.
 
 ```sh
+./scripts/test.sh --build-core
 source scripts/env.sh
 mnevo_swift test --filter HistoryStateTests
 ```
@@ -104,7 +107,7 @@ The installer contains the app and an Applications shortcut, using Finder's defa
 
 ## GitHub Releases
 
-The [DMG release workflow](../.github/workflows/release.yml) runs when you push a version tag such as `v0.3.1`. It checks the versions, runs the test suite on an Intel Mac runner, cross-compiles an Apple Silicon DMG, and attaches it and its SHA-256 checksum to a GitHub Release.
+The [DMG release workflow](../.github/workflows/release.yml) runs when you push a version tag such as `v0.3.1`. It calls Lint and Tests on that tag while an Intel Mac runner checks the versions and builds the Apple Silicon DMG. Publishing waits for all three jobs to succeed. The release includes the DMG and its SHA-256 checksum.
 
 Update `CFBundleShortVersionString` in `macos/Resources/Info.plist` and the package version in `core/Cargo.toml` before tagging. Bump `CFBundleVersion` and update `core/Cargo.lock` too. Commit and push those changes, then:
 

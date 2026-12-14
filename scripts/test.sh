@@ -2,15 +2,39 @@
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 
-# Rust checks
+manifest="$MNEVO_ROOT/core/Cargo.toml"
 
-cargo test --locked --manifest-path "$MNEVO_ROOT/core/Cargo.toml"
-cargo clippy --locked --manifest-path "$MNEVO_ROOT/core/Cargo.toml" --all-targets --all-features -- -D warnings
-cargo fmt --manifest-path "$MNEVO_ROOT/core/Cargo.toml" -- --check
+lint_rust() {
+    cargo fmt --manifest-path "$manifest" -- --check
+    cargo clippy --locked --manifest-path "$manifest" --all-targets --all-features -- -D warnings
+}
 
-# Native app checks; XCTest links against the release Rust library.
+lint_swift() {
+    xcrun swift format lint --strict --recursive "$MNEVO_ROOT/macos/Package.swift" "$MNEVO_ROOT/macos/Sources" "$MNEVO_ROOT/macos/Tests"
+}
 
-xcrun swift format lint --strict --recursive "$MNEVO_ROOT/macos/Package.swift" "$MNEVO_ROOT/macos/Sources" "$MNEVO_ROOT/macos/Tests"
-cargo build --locked --release --manifest-path "$MNEVO_ROOT/core/Cargo.toml" --lib
-if [[ "${1:-}" == "--prepare" ]]; then exit 0; fi
-mnevo_swift test
+test_rust() {
+    cargo test --locked --manifest-path "$manifest"
+}
+
+build_native_core() {
+    cargo build --locked --release --manifest-path "$manifest" --lib
+}
+
+case "${1:-}" in
+    --lint-rust) lint_rust ;;
+    --lint-swift) lint_swift ;;
+    --test-rust) test_rust ;;
+    --build-core) build_native_core ;;
+    ""|--prepare)
+        test_rust
+        lint_rust
+        lint_swift
+        build_native_core
+        if [[ "${1:-}" != "--prepare" ]]; then mnevo_swift test; fi
+        ;;
+    *)
+        printf 'Unknown check: %s\n' "$1" >&2
+        exit 64
+        ;;
+esac
