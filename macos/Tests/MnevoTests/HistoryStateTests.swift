@@ -4,6 +4,45 @@ import XCTest
 @testable import Mnevo
 
 final class HistoryStateTests: AppKitTestCase {
+    func testOptionsMenuReflectsSelectionRecordingAndShortcuts() throws {
+        let controller = AppDelegate(clipboard: .withUniqueName())
+        controller.setupWindow()
+        defer {
+            controller.clipboard.releaseGlobally()
+            controller.panel.close()
+        }
+        controller.rows = [
+            HistoryEntry(
+                id: 1, title: "Text", kind: "Text", rawBytes: 4, storedBytes: 4,
+                pinned: true, customTitle: "Notes")
+        ]
+        controller.table.reloadData()
+        controller.table.selectRowIndexes([0], byExtendingSelection: false)
+        controller.resultsReady = true
+        controller.updateHistoryStatus()
+
+        let menu = controller.makeOptionsMenu()
+        menu.update()
+        let commands = menu.items.filter { $0.action != nil || $0.hasSubmenu }
+        XCTAssertEqual(
+            commands.prefix(3).map(\.title), ["Unpin", "Rename Snippet…", "Delete Item"])
+        XCTAssertTrue(commands.allSatisfy { $0.image != nil })
+        XCTAssertNil(menu.item(withTitle: "Show Older Items"))
+        XCTAssertNil(menu.item(withTitle: "Show Newest Items"))
+        XCTAssertEqual(menu.item(withTitle: "Settings…")?.keyEquivalent, ",")
+        XCTAssertEqual(menu.item(withTitle: "Quit Mnevo")?.keyEquivalent, "q")
+        let pause = try XCTUnwrap(menu.item(withTitle: "Pause Recording"))
+        controller.toggleRecording(pause)
+        controller.storageOperationPending = true
+        controller.updateHistoryStatus()
+        let busy = controller.makeOptionsMenu()
+        busy.update()
+        XCTAssertEqual(busy.items.first?.title, "Resume Recording")
+        XCTAssertNil(busy.item(withTitle: "Delete Item"))
+        XCTAssertFalse(
+            controller.validateMenuItem(try XCTUnwrap(menu.item(withTitle: "Delete Item"))))
+    }
+
     func testPagingSearchRecoveryAndCopyCancellation() throws {
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
@@ -54,12 +93,18 @@ final class HistoryStateTests: AppKitTestCase {
         try check(
             controller.rows.count == 50 && controller.hasMore && controller.older.isEnabled,
             "First page must expose an older page")
+        let first = controller.makeOptionsMenu()
+        XCTAssertNotNil(first.item(withTitle: "Show Older Items"))
+        XCTAssertNil(first.item(withTitle: "Show Newest Items"))
         controller.olderPage(nil)
         try check(wait { controller.resultsReady }, "Older page did not load")
         try check(
             controller.rows.count == 1 && !controller.hasMore && !controller.older.isEnabled
                 && controller.newest.isEnabled,
             "Last page must expose Newest without offering an empty older page")
+        let last = controller.makeOptionsMenu()
+        XCTAssertNotNil(last.item(withTitle: "Show Newest Items"))
+        XCTAssertNil(last.item(withTitle: "Show Older Items"))
         let lastCursor = controller.cursor
         controller.olderPage(nil)
         try check(controller.cursor == lastCursor, "Disabled Older action advanced past the end")

@@ -79,7 +79,6 @@ final class AppDelegate: NSObject {
     var accessibilityObserver: NSObjectProtocol?
     let emptyLabel = NSTextField(labelWithString: "Copy something to start your history.")
     let optionsButton = NSButton()
-    let optionsMenu = NSMenu()
     let statusMenu = NSMenu(title: "Mnevo")
 
     // MARK: - Hover preview

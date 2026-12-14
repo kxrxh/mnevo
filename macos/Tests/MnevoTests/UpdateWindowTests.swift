@@ -96,7 +96,11 @@ final class UpdateWindowTests: AppKitTestCase {
         let controller = AppDelegate()
         controller.setupMenu()
         defer { NSStatusBar.system.removeStatusItem(controller.statusItem) }
-        for menu in [controller.optionsMenu, controller.statusMenu] {
+        let options = controller.makeOptionsMenu()
+        let help = try XCTUnwrap(options.item(withTitle: "Help & Updates")?.submenu)
+        XCTAssertNotNil(help.item(withTitle: "Quick Guide"))
+        XCTAssertNotNil(help.item(withTitle: "About Mnevo"))
+        for menu in [help, controller.statusMenu] {
             let item = try XCTUnwrap(
                 menu.items.first { $0.action == #selector(AppDelegate.checkForUpdates(_:)) })
             XCTAssertEqual(item.title, "Check for Updates…")

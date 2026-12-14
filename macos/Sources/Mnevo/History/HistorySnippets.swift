@@ -66,31 +66,4 @@ extension AppDelegate {
             }
         }
     }
-
-    // MARK: - Row context menu
-
-    func selectionMenu() -> NSMenu {
-        let menu = NSMenu()
-        guard let entry = entryForAction(nil) else { return menu }
-        addSnippetActions(to: menu, entry: entry)
-        menu.addItem(.separator())
-        let delete = menu.addItem(
-            withTitle: "Delete", action: #selector(deleteSelected(_:)), keyEquivalent: "")
-        delete.target = self
-        delete.representedObject = entry
-        return menu
-    }
-
-    func addSnippetActions(to menu: NSMenu, entry: HistoryEntry? = nil) {
-        let pin = menu.addItem(
-            withTitle: "Pin to Top", action: #selector(togglePinSelected(_:)), keyEquivalent: "")
-        pin.target = self
-        pin.representedObject = entry
-        pin.image = NSImage(systemSymbolName: "pin", accessibilityDescription: nil)
-        let rename = menu.addItem(
-            withTitle: "Name Snippet…", action: #selector(renameSelected(_:)), keyEquivalent: "")
-        rename.target = self
-        rename.representedObject = entry
-        rename.image = NSImage(systemSymbolName: "pencil", accessibilityDescription: nil)
-    }
 }

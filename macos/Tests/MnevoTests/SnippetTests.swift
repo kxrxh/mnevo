@@ -216,19 +216,17 @@ final class SnippetTests: AppKitTestCase {
                     ]))
         }
         controller.setupWindow()
-        controller.setupMenu()
         defer {
             controller.clipboard.releaseGlobally()
             controller.panel.close()
-            NSStatusBar.system.removeStatusItem(controller.statusItem)
         }
         controller.reload(immediate: true)
         try require(pump(until: { controller.resultsReady }, timeout: 1), "History did not load")
         controller.table.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
-        XCTAssertNil(controller.optionsMenu.item(withTitle: "Preview Selected"))
+        let menu = controller.makeOptionsMenu()
+        XCTAssertNil(menu.item(withTitle: "Preview Selected"))
         let targetID = controller.rows[1].id
-        controller.optionsMenu.delegate?.menuWillOpen?(controller.optionsMenu)
-        let pin = controller.optionsMenu.items.first {
+        let pin = menu.items.first {
             $0.action == #selector(AppDelegate.togglePinSelected(_:))
         }!
 
@@ -244,19 +242,22 @@ final class SnippetTests: AppKitTestCase {
             controller.rows.first?.id == targetID && controller.rows.first?.pinned == true,
             "Reloading history while More is open must not pin a different item")
 
+        let pinned = controller.makeOptionsMenu()
+        XCTAssertNotNil(pinned.item(withTitle: "Unpin"))
+        XCTAssertNil(pinned.item(withTitle: "Pin to Top"))
         controller.table.deselectAll(nil)
-        controller.optionsMenu.delegate?.menuWillOpen?(controller.optionsMenu)
+        let emptyMenu = controller.makeOptionsMenu()
         controller.reload(immediate: true)
         try require(pump(until: { controller.resultsReady }, timeout: 1), "History did not reload")
         let selectionActions: Set<Selector> = [
             #selector(AppDelegate.togglePinSelected(_:)), #selector(AppDelegate.renameSelected(_:)),
             #selector(AppDelegate.deleteSelected(_:)),
         ]
-        let items = controller.optionsMenu.items.filter {
+        let items = emptyMenu.items.filter {
             $0.action.map(selectionActions.contains) == true
         }
         try require(
-            items.count == 3 && items.allSatisfy { !controller.validateMenuItem($0) },
+            items.isEmpty && emptyMenu.items.first?.isSeparatorItem == false,
             "Opening More without a selection must not acquire a different target after a reload")
     }
 }
