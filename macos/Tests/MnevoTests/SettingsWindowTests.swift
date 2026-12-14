@@ -5,22 +5,17 @@ import XCTest
 
 final class SettingsWindowTests: AppKitTestCase {
     func testRejectedChangesAndLoginStateFeedback() throws {
-        _ = NSApplication.shared
         var attempted: AppSettings?
         let controller = SettingsWindowController(settings: AppSettings()) { candidate in
             attempted = candidate
             return "Cannot register this shortcut."
         }
-        func find(_ identifier: String, in view: NSView) -> NSView? {
-            if view.identifier?.rawValue == identifier { return view }
-            return view.subviews.lazy.compactMap { find(identifier, in: $0) }.first
-        }
         guard let content = controller.window?.contentView,
-            let hover = find("hoverPreview", in: content) as? NSButton
+            let hover = findView("hoverPreview", in: content) as? NSButton
         else { throw TestFailure(message: "Settings window must expose a hover preview control") }
-        XCTAssertNil(find("shortcutRecorder.Preview", in: content))
-        guard let icon = find("showMenuBarIcon", in: content) as? NSButton,
-            let startup = find("openHistoryOnLaunch", in: content) as? NSButton
+        XCTAssertNil(findView("shortcutRecorder.Preview", in: content))
+        guard let icon = findView("showMenuBarIcon", in: content) as? NSButton,
+            let startup = findView("openHistoryOnLaunch", in: content) as? NSButton
         else {
             throw TestFailure(message: "Settings window must expose menu-bar and startup controls")
         }
@@ -39,7 +34,7 @@ final class SettingsWindowTests: AppKitTestCase {
             attempted?.hoverPreview == false,
             "Changing a settings control must send the actual candidate")
         try require(hover.state == .on, "A rejected change must restore the previously saved value")
-        guard let error = find("settingsError", in: content) as? NSTextField else {
+        guard let error = findView("settingsError", in: content) as? NSTextField else {
             throw TestFailure(message: "Settings must display rejected changes")
         }
         try require(
@@ -48,13 +43,13 @@ final class SettingsWindowTests: AppKitTestCase {
         guard let tabs = controller.window?.contentViewController as? NSTabViewController,
             let appearance = tabs.tabViewItems.first(where: { $0.label == "Appearance" })?
                 .viewController?.view,
-            let appearanceError = find("settingsError", in: appearance) as? NSTextField
+            let appearanceError = findView("settingsError", in: appearance) as? NSTextField
         else {
             throw TestFailure(message: "Settings must expose independent page feedback")
         }
         try require(appearanceError.isHidden, "A General error must not appear on Appearance")
         tabs.selectedTabViewItemIndex = 2
-        guard let thumbnails = find("showThumbnails", in: appearance) as? NSButton else {
+        guard let thumbnails = findView("showThumbnails", in: appearance) as? NSButton else {
             throw TestFailure(message: "Missing appearance control")
         }
         thumbnails.performClick(nil)
@@ -65,9 +60,9 @@ final class SettingsWindowTests: AppKitTestCase {
         try require(
             !error.isHidden && appearanceError.isHidden,
             "Returning to General must restore only its own feedback")
-        guard let login = find("launchAtLogin", in: content) as? NSButton,
-            let loginSettings = find("loginItemsSettings", in: content) as? NSButton,
-            let status = find("loginItemStatus", in: content) as? NSTextField
+        guard let login = findView("launchAtLogin", in: content) as? NSButton,
+            let loginSettings = findView("loginItemsSettings", in: content) as? NSButton,
+            let status = findView("loginItemStatus", in: content) as? NSTextField
         else {
             throw TestFailure(message: "Settings must expose system-managed login controls")
         }
@@ -111,15 +106,7 @@ final class SettingsWindowTests: AppKitTestCase {
         controller.onWindowBecameKey = { becameKey = true }
         controller.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification))
         try require(becameKey, "Returning to Settings must request fresh system state")
-        func resetButton(in view: NSView) -> NSButton? {
-            if let button = view as? NSButton, button.identifier?.rawValue == "resetAllSettings" {
-                return button
-            }
-            return view.subviews.lazy.compactMap { resetButton(in: $0) }.first
-        }
-        guard let reset = resetButton(in: content) else {
-            throw TestFailure(message: "Settings must expose Reset All Settings")
-        }
+        let reset = try XCTUnwrap(findView("resetAllSettings", in: content) as? NSButton)
         let changesBeforeReset = loginChanges
         controller.onConfirmReset = { true }
         reset.performClick(nil)

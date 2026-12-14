@@ -20,18 +20,9 @@ final class HistoryWindowTests: AppKitTestCase {
             controller.table.enclosingScrollView?.frame.height ?? 0 >= 120,
             "history list needs visible space")
         try require(controller.table.numberOfRows == 1, "history rows must reach the native table")
-        controller.panel.close()
     }
 
     func testEmptyHistoryAndPreviewGeometry() throws {
-        var failures: [String] = []
-        func check(_ condition: @autoclosure () -> Bool, _ message: String) {
-            if !condition() { failures.append(message) }
-        }
-        func settle() {
-            let deadline = Date().addingTimeInterval(0.1)
-            while Date() < deadline { _ = RunLoop.current.run(mode: .default, before: deadline) }
-        }
         let controller = AppDelegate()
         controller.storage = try Storage(path: ":memory:")
         controller.setupWindow()
@@ -41,23 +32,15 @@ final class HistoryWindowTests: AppKitTestCase {
         }
         controller.panel.orderFront(nil)
         controller.reload(immediate: true)
-        let deadline = Date().addingTimeInterval(1)
-        while !controller.resultsReady && Date() < deadline {
-            _ = RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.01))
-        }
-        settle()
-        check(controller.resultsReady, "Empty history did not load")
-        controller.panel.contentView?.layoutSubtreeIfNeeded()
-        if let content = controller.panel.contentView {
-            let frame = controller.emptyLabel.convert(controller.emptyLabel.bounds, to: content)
-            let label = controller.emptyLabel.alignmentRect(forFrame: frame)
-            check(
-                label.minX >= 14 && label.maxX <= content.bounds.width - 14,
-                "Empty message lacks horizontal padding: \(label)")
-            check(
-                controller.panel.frame.height <= 160,
-                "Empty history retains a large blank area: \(controller.panel.frame.size)")
-        }
+        try require(
+            pump(until: { controller.resultsReady }, timeout: 5), "Empty history did not load")
+        let content = try XCTUnwrap(controller.panel.contentView)
+        content.layoutSubtreeIfNeeded()
+        let frame = controller.emptyLabel.convert(controller.emptyLabel.bounds, to: content)
+        let label = controller.emptyLabel.alignmentRect(forFrame: frame)
+        XCTAssertGreaterThanOrEqual(label.minX, 14)
+        XCTAssertLessThanOrEqual(label.maxX, content.bounds.width - 14)
+        XCTAssertLessThanOrEqual(controller.panel.frame.height, 160)
 
         let pane = PreviewPane()
         defer { pane.dismiss() }
@@ -76,26 +59,26 @@ final class HistoryWindowTests: AppKitTestCase {
             ),
         ] {
             pane.show(entry: entry, info: info, bytes: payload, beside: controller.panel)
-            settle()
             pane.contentView?.layoutSubtreeIfNeeded()
-            check(pane.frame.width <= 400.5, "Preview expands to content width: \(pane.frame.size)")
-            check(
+            XCTAssertTrue(
+                pane.frame.width <= 400.5, "Preview expands to content width: \(pane.frame.size)")
+            XCTAssertTrue(
                 pane.frame.height >= pane.frame.width * 1.2,
                 "Preview becomes landscape beside short history: \(pane.frame.size)")
-            check(
+            XCTAssertTrue(
                 pane.details.frame.minY <= 10,
                 "Preview footer keeps excessive bottom padding: \(pane.details.frame)")
             if info.kind == "image" {
                 let twoLines = NSLayoutManager().defaultLineHeight(for: pane.details.font!) * 2
-                check(
+                XCTAssertTrue(
                     pane.details.frame.height <= twoLines + 4,
                     "Two-line preview metadata reserves empty footer space: \(pane.details.frame)")
-                check(
+                XCTAssertTrue(
                     pane.frame.height <= 480.5,
                     "Wide-image preview retains unnecessary empty height: \(pane.frame.size)")
             }
             if let screen = controller.panel.screen?.visibleFrame {
-                check(
+                XCTAssertTrue(
                     screen.insetBy(dx: 7, dy: 7).contains(pane.frame),
                     "Preview leaves the visible screen: \(pane.frame)")
             }
@@ -107,22 +90,19 @@ final class HistoryWindowTests: AppKitTestCase {
         pane.show(
             entry: entry, info: PreviewInfo(kind: "image", detail: "512 × 1024"),
             bytes: portrait.representation(using: .png, properties: [:])!, beside: controller.panel)
-        settle()
         if let screen = controller.panel.screen?.visibleFrame {
-            check(
+            XCTAssertTrue(
                 pane.frame.height >= min(800, screen.height - 16),
                 "Tall image preview lost its usable image height: \(pane.frame.size)")
-            check(
+            XCTAssertTrue(
                 screen.insetBy(dx: 7, dy: 7).contains(pane.frame),
                 "Tall preview leaves the visible screen")
         }
         controller.previewPane = pane
         controller.openSettings(nil)
-        settle()
-        check(
+        XCTAssertTrue(
             !controller.panel.isVisible && !pane.isVisible && controller.previewPane == nil,
             "Floating history or preview obscures Settings")
-        check(controller.settingsWindow?.window?.isVisible == true, "Settings did not open")
-        if !failures.isEmpty { throw MnevoError(message: failures.joined(separator: "; ")) }
+        XCTAssertTrue(controller.settingsWindow?.window?.isVisible == true, "Settings did not open")
     }
 }

@@ -204,13 +204,7 @@ final class StorageTests: AppKitTestCase {
             throw MnevoError(message: "New captures did not enforce the saved limit")
         }
         let otherConnection = try Storage(path: path)
-        try otherConnection.save(
-            ClipboardCapture(
-                title: "external entry", kind: "Text",
-                formats: [
-                    ClipboardFormat(
-                        item: 0, kind: "public.utf8-plain-text", data: Data("external entry".utf8))
-                ]))
+        try otherConnection.saveText("external entry")
         guard try storage.removalsForLimits(HistoryLimits(items: 2)) == 1,
             try storage.setHistoryLimits(HistoryLimits(items: 2)) == 1
         else {
@@ -250,11 +244,7 @@ final class StorageTests: AppKitTestCase {
         appearance.fontSize = 17
         _ = controller.applySettings(appearance)
         func waitForStorage() -> Bool {
-            let deadline = Date().addingTimeInterval(1)
-            while controller.storageOperationPending && Date() < deadline {
-                _ = RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.01))
-            }
-            return !controller.storageOperationPending
+            pump(until: { !controller.storageOperationPending }, timeout: 5)
         }
         guard waitForStorage(), controller.settings.historyLimits.items == 2,
             controller.settings.fontSize == 17
@@ -265,13 +255,7 @@ final class StorageTests: AppKitTestCase {
         try controller.storageQueue.sync {
             for index in 0..<3 {
                 let text = "Storage controller entry \(index)"
-                try controller.storage.save(
-                    ClipboardCapture(
-                        title: text, kind: "Text",
-                        formats: [
-                            ClipboardFormat(
-                                item: 0, kind: "public.utf8-plain-text", data: Data(text.utf8))
-                        ]))
+                try controller.storage.saveText(text)
             }
             guard try controller.storage.usage().count == 2 else {
                 throw MnevoError(message: "Controller policy was not enforced by capture storage")

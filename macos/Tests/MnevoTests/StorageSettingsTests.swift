@@ -57,21 +57,17 @@ final class StorageSettingsTests: AppKitTestCase {
         try require(
             tabRefreshes == 3, "Opening the already-selected Storage tab must request fresh usage")
         let page = tabs.tabViewItems[index].viewController!.view
-        func find(_ identifier: String, in view: NSView) -> NSView? {
-            if view.identifier?.rawValue == identifier { return view }
-            return view.subviews.lazy.compactMap { find(identifier, in: $0) }.first
-        }
-        let details = try XCTUnwrap(find("storageDetails", in: page) as? NSButton)
+        let details = try XCTUnwrap(findView("storageDetails", in: page) as? NSButton)
         XCTAssertTrue(controller.storageDetails.isHidden)
         XCTAssertEqual(controller.ageLimit.popup.title, "Forever")
         XCTAssertEqual(controller.sizeLimit.popup.title, "No limit")
         XCTAssertEqual(controller.itemLimit.popup.title, "No limit")
         let limit = controller.itemLimit.field
         guard
-            let apply = find("applyHistoryLimit", in: page) as? NSButton,
-            let status = find("storageStatus", in: page) as? NSTextField,
-            let compact = find("compactStorage", in: page) as? NSButton,
-            let clear = find("clearStorage", in: page) as? NSButton
+            let apply = findView("applyHistoryLimit", in: page) as? NSButton,
+            let status = findView("storageStatus", in: page) as? NSTextField,
+            let compact = findView("compactStorage", in: page) as? NSButton,
+            let clear = findView("clearStorage", in: page) as? NSButton
         else {
             throw TestFailure(message: "Storage controls are incomplete")
         }
@@ -90,10 +86,10 @@ final class StorageSettingsTests: AppKitTestCase {
         details.performClick(nil)
         XCTAssertFalse(controller.storageDetails.isHidden)
         page.layoutSubtreeIfNeeded()
-        let refresh = try XCTUnwrap(find("refreshStorage", in: page) as? NSButton)
-        let reveal = try XCTUnwrap(find("revealStorage", in: page) as? NSButton)
+        let refresh = try XCTUnwrap(findView("refreshStorage", in: page) as? NSButton)
+        let reveal = try XCTUnwrap(findView("revealStorage", in: page) as? NSButton)
         let compression = ["storageRawBytes", "storageStoredBytes", "storageSavings"].compactMap {
-            find($0, in: page)
+            findView($0, in: page)
         }
         let edges = compression.map { $0.convert($0.bounds, to: page).maxX }
         try require(
@@ -161,8 +157,8 @@ final class StorageSettingsTests: AppKitTestCase {
         controller.updateStorageUsage(
             StorageUsage(
                 count: 12, rawBytes: 4000, storedBytes: 1000, unpinnedBytes: 700, diskBytes: 8192))
-        let count = find("storageCount", in: page) as? NSTextField
-        let savings = find("storageSavings", in: page) as? NSTextField
+        let count = findView("storageCount", in: page) as? NSTextField
+        let savings = findView("storageSavings", in: page) as? NSTextField
         try require(
             count?.stringValue == "12 items" && savings?.stringValue.hasPrefix("75%") == true,
             "Storage usage must display supplied item count and compression savings")

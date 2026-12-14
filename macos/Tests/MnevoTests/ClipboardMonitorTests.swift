@@ -74,13 +74,7 @@ final class ClipboardMonitorTests: AppKitTestCase {
         try controller.storage.setHistoryLimits(HistoryLimits(items: 51))
         for i in 1...51 {
             let text = "row \(i)"
-            try controller.storage.save(
-                ClipboardCapture(
-                    title: text, kind: "Text",
-                    formats: [
-                        ClipboardFormat(
-                            item: 0, kind: "public.utf8-plain-text", data: Data(text.utf8))
-                    ]))
+            try controller.storage.saveText(text)
         }
         controller.setupWindow()
         controller.panel.orderFront(nil)

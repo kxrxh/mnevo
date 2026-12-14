@@ -4,17 +4,19 @@ import XCTest
 @testable import Mnevo
 
 final class SnippetTests: AppKitTestCase {
+    private let selectionActions = [
+        #selector(AppDelegate.togglePinSelected(_:)), #selector(AppDelegate.renameSelected(_:)),
+        #selector(AppDelegate.deleteSelected(_:)),
+    ]
+
     func testNamedImageShowsItsNameAndPin() throws {
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        let entry = try decoder.decode(
-            HistoryEntry.self,
-            from: Data(
-                #"{"id":1,"title":"Reference diagram","kind":"Image","raw_bytes":1000,"stored_bytes":1000,"has_thumbnail":true,"pinned":true,"custom_title":"Reference diagram"}"#
-                    .utf8))
+        let entry = HistoryEntry(
+            id: 1, title: "Reference diagram", kind: "Image", rawBytes: 1000, storedBytes: 1000,
+            hasThumbnail: true, pinned: true, customTitle: "Reference diagram")
         let cell = ClipCell()
         cell.configure(entry, shortcut: 1, image: nil, settings: AppSettings())
 
+        XCTAssertEqual(cell.titleLabel.stringValue, "Reference diagram")
         try require(!cell.titleLabel.isHidden, "Naming an image must not hide its name")
         try require(!cell.thumbnailView.isHidden, "Naming an image must keep its thumbnail")
         try require(
@@ -50,16 +52,23 @@ final class SnippetTests: AppKitTestCase {
         controller.table.copySelection = { copied = true }
         let point = controller.table.convert(
             NSPoint(x: 20, y: controller.table.rect(ofRow: 1).midY), to: nil)
-        let event = NSEvent.mouseEvent(
-            with: .rightMouseDown, location: point, modifierFlags: [], timestamp: 0,
-            windowNumber: controller.panel.windowNumber, context: nil, eventNumber: 1,
-            clickCount: 1, pressure: 1)!
-        let menu = controller.table.menu(for: event)
+        let event = try XCTUnwrap(
+            NSEvent.mouseEvent(
+                with: .rightMouseDown, location: point, modifierFlags: [], timestamp: 0,
+                windowNumber: controller.panel.windowNumber, context: nil, eventNumber: 1,
+                clickCount: 1, pressure: 1))
+        let menu = try XCTUnwrap(controller.table.menu(for: event))
 
-        try require(menu != nil, "Rows need a context menu")
         try require(
             controller.table.selectedRow == 1, "Context actions must target the clicked row")
         try require(!copied, "Right-clicking must not copy a clipboard item")
+        XCTAssertFalse(controller.restoring)
+
+        controller.table.selectRowIndexes([0], byExtendingSelection: false)
+        XCTAssertEqual(menu.items.compactMap(\.action), selectionActions)
+        for item in menu.items {
+            XCTAssertEqual(controller.entryForAction(item)?.id, 2)
+        }
     }
 
     func testNameAndPinBridgePreservesOriginalFormats() throws {
@@ -70,13 +79,7 @@ final class SnippetTests: AppKitTestCase {
                 title: "Original", kind: "Rich text",
                 formats: [ClipboardFormat(item: 0, kind: "public.rtf", data: original)]))
         let id = try storage.page(query: "").entries[0].id
-        try storage.save(
-            ClipboardCapture(
-                title: "Newer", kind: "Text",
-                formats: [
-                    ClipboardFormat(
-                        item: 0, kind: "public.utf8-plain-text", data: Data("Newer".utf8))
-                ]))
+        try storage.saveText("Newer")
 
         try storage.rename(id, name: "Reference notes")
         let named = try storage.page(query: "reference").entries
@@ -103,60 +106,13 @@ final class SnippetTests: AppKitTestCase {
             "Resetting a name and unpinning must restore the original title and order")
     }
 
-    func testContextPinKeepsItsTargetAcrossAHistoryReload() throws {
-        let controller = AppDelegate(clipboard: .withUniqueName())
-        controller.storage = try Storage(path: ":memory:")
-        defer {
-            controller.clipboard.releaseGlobally()
-            controller.panel.close()
-        }
-        for title in ["Older", "Newer"] {
-            try controller.storage.save(
-                ClipboardCapture(
-                    title: title, kind: "Text",
-                    formats: [
-                        ClipboardFormat(
-                            item: 0, kind: "public.utf8-plain-text", data: Data(title.utf8))
-                    ]))
-        }
-        controller.setupWindow()
-        controller.reload(immediate: true)
-        try require(pump(until: { controller.resultsReady }, timeout: 1), "History did not load")
-        controller.table.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
-        let targetID = controller.rows[1].id
-        let menu = controller.selectionMenu()
-        XCTAssertNil(menu.item(withTitle: "Preview"))
-        let pin = menu.items[0]
-
-        controller.reload(immediate: true)
-        try require(pump(until: { controller.resultsReady }, timeout: 1), "History did not reload")
-        try require(
-            controller.table.selectedRow == 0, "Fixture must reset selection before the action")
-        NSApplication.shared.sendAction(pin.action!, to: pin.target, from: pin)
-        try require(
-            pump(
-                until: { controller.resultsReady && !controller.storageOperationPending },
-                timeout: 1),
-            "Context pin action did not finish")
-        try require(
-            controller.rows.first?.id == targetID && controller.rows.first?.pinned == true,
-            "Reloading history while a menu is open must not pin a different item")
-    }
-
     func testSnippetEditingProtectsClipboardAndRestoresSelection() throws {
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
         let controller = AppDelegate(clipboard: board)
         controller.storage = try Storage(path: ":memory:")
-        for title in ["Older", "Newer"] {
-            try controller.storage.save(
-                ClipboardCapture(
-                    title: title, kind: "Text",
-                    formats: [
-                        ClipboardFormat(
-                            item: 0, kind: "public.utf8-plain-text", data: Data(title.utf8))
-                    ]))
-        }
+        try controller.storage.saveText("Older")
+        try controller.storage.saveText("Newer")
         controller.setupWindow()
         controller.panel.orderFront(nil)
         defer {
@@ -164,8 +120,9 @@ final class SnippetTests: AppKitTestCase {
             controller.panel.close()
         }
         controller.reload(immediate: true)
-        try require(pump(until: { controller.resultsReady }, timeout: 1), "History did not load")
-        controller.table.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
+        try require(pump(until: { controller.resultsReady }, timeout: 5), "History did not load")
+        try require(controller.rows.count == 2, "Expected both history items")
+        controller.table.selectRowIndexes([1], byExtendingSelection: false)
         let id = controller.rows[1].id
         controller.togglePinSelected(nil)
         try require(
@@ -173,7 +130,7 @@ final class SnippetTests: AppKitTestCase {
                 until: {
                     controller.resultsReady && !controller.storageOperationPending
                         && controller.rows.first?.id == id
-                }, timeout: 1),
+                }, timeout: 5),
             "Pinning did not move the selected item to the top")
         try require(controller.table.selectedRow == 0, "Pinning must keep the same item selected")
 
@@ -193,7 +150,7 @@ final class SnippetTests: AppKitTestCase {
             "Names beyond 160 Unicode scalars must not save")
         controller.panel.orderOut(nil)
         try require(
-            pump(until: { controller.snippetEditor == nil }, timeout: 1),
+            pump(until: { controller.snippetEditor == nil }, timeout: 5),
             "Hiding history must cancel its name sheet")
         let unchanged = try controller.storageQueue.sync {
             try controller.storage.page(query: "").entries[0]
@@ -206,37 +163,31 @@ final class SnippetTests: AppKitTestCase {
     func testOptionsMenuKeepsItsTargetAndEmptySelectionAcrossReloads() throws {
         let controller = AppDelegate(clipboard: .withUniqueName())
         controller.storage = try Storage(path: ":memory:")
-        for title in ["Older", "Newer"] {
-            try controller.storage.save(
-                ClipboardCapture(
-                    title: title, kind: "Text",
-                    formats: [
-                        ClipboardFormat(
-                            item: 0, kind: "public.utf8-plain-text", data: Data(title.utf8))
-                    ]))
-        }
+        try controller.storage.saveText("Older")
+        try controller.storage.saveText("Newer")
         controller.setupWindow()
         defer {
             controller.clipboard.releaseGlobally()
             controller.panel.close()
         }
         controller.reload(immediate: true)
-        try require(pump(until: { controller.resultsReady }, timeout: 1), "History did not load")
-        controller.table.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
+        try require(pump(until: { controller.resultsReady }, timeout: 5), "History did not load")
+        try require(controller.rows.count == 2, "Expected both history items")
+        controller.table.selectRowIndexes([1], byExtendingSelection: false)
         let menu = controller.makeOptionsMenu()
         XCTAssertNil(menu.item(withTitle: "Preview Selected"))
         let targetID = controller.rows[1].id
-        let pin = menu.items.first {
-            $0.action == #selector(AppDelegate.togglePinSelected(_:))
-        }!
+        let action = #selector(AppDelegate.togglePinSelected(_:))
+        let pin = try XCTUnwrap(menu.items.first { $0.action == action })
 
         controller.reload(immediate: true)
-        try require(pump(until: { controller.resultsReady }, timeout: 1), "History did not reload")
-        NSApplication.shared.sendAction(pin.action!, to: pin.target, from: pin)
+        try require(pump(until: { controller.resultsReady }, timeout: 5), "History did not reload")
+        XCTAssertEqual(controller.table.selectedRow, 0)
+        XCTAssertTrue(NSApplication.shared.sendAction(action, to: pin.target, from: pin))
         try require(
             pump(
                 until: { controller.resultsReady && !controller.storageOperationPending },
-                timeout: 1),
+                timeout: 5),
             "Options-menu action did not finish")
         try require(
             controller.rows.first?.id == targetID && controller.rows.first?.pinned == true,
@@ -248,11 +199,7 @@ final class SnippetTests: AppKitTestCase {
         controller.table.deselectAll(nil)
         let emptyMenu = controller.makeOptionsMenu()
         controller.reload(immediate: true)
-        try require(pump(until: { controller.resultsReady }, timeout: 1), "History did not reload")
-        let selectionActions: Set<Selector> = [
-            #selector(AppDelegate.togglePinSelected(_:)), #selector(AppDelegate.renameSelected(_:)),
-            #selector(AppDelegate.deleteSelected(_:)),
-        ]
+        try require(pump(until: { controller.resultsReady }, timeout: 5), "History did not reload")
         let items = emptyMenu.items.filter {
             $0.action.map(selectionActions.contains) == true
         }

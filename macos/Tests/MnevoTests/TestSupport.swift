@@ -1,6 +1,24 @@
 import AppKit
 import XCTest
 
+@testable import Mnevo
+
+extension Storage {
+    func saveText(_ text: String) throws {
+        try save(
+            ClipboardCapture(
+                title: text, kind: "Text",
+                formats: [
+                    ClipboardFormat(item: 0, kind: "public.utf8-plain-text", data: Data(text.utf8))
+                ]))
+    }
+}
+
+func findView(_ identifier: String, in view: NSView) -> NSView? {
+    if view.identifier?.rawValue == identifier { return view }
+    return view.subviews.lazy.compactMap { findView(identifier, in: $0) }.first
+}
+
 class AppKitTestCase: XCTestCase {
     private static var didFinishLaunching = false
 

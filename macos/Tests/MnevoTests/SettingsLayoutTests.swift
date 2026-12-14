@@ -58,10 +58,6 @@ final class SettingsLayoutTests: AppKitTestCase {
         guard let tabs = controller.window?.contentViewController as? NSTabViewController else {
             throw TestFailure(message: "Missing appearance tabs")
         }
-        func find(_ identifier: String, in view: NSView) -> NSView? {
-            if view.identifier?.rawValue == identifier { return view }
-            return view.subviews.lazy.compactMap { find(identifier, in: $0) }.first
-        }
         tabs.selectedTabViewItemIndex = 2
         var chosen = AppSettings()
         chosen.theme = .light
@@ -74,9 +70,10 @@ final class SettingsLayoutTests: AppKitTestCase {
         chosen.accentHex = "#FFDD00"
         controller.update(chosen)
         guard let appearance = tabs.tabViewItems[2].viewController?.view,
-            let preview = find("appearancePreviewSurface", in: appearance) as? AppearanceSurface,
-            let title = find("appearancePreviewTitle", in: appearance) as? NSTextField,
-            let body = find("appearancePreviewBody", in: appearance) as? NSTextField
+            let preview = findView("appearancePreviewSurface", in: appearance)
+                as? AppearanceSurface,
+            let title = findView("appearancePreviewTitle", in: appearance) as? NSTextField,
+            let body = findView("appearancePreviewBody", in: appearance) as? NSTextField
         else { throw TestFailure(message: "Appearance preview is incomplete") }
         controller.window?.contentView?.layoutSubtreeIfNeeded()
         try require(
@@ -90,8 +87,8 @@ final class SettingsLayoutTests: AppKitTestCase {
         tabs.selectedTabViewItemIndex = 0
         controller.updateOpenShortcutIssue("Open shortcut unavailable. Choose another shortcut.")
         guard let general = tabs.tabViewItems[0].viewController?.view,
-            let issue = find("openShortcutIssue", in: general) as? NSTextField,
-            let clear = find("open", in: general) as? NSButton
+            let issue = findView("openShortcutIssue", in: general) as? NSTextField,
+            let clear = findView("open", in: general) as? NSButton
         else { throw TestFailure(message: "Shortcut feedback is incomplete") }
         try require(
             !issue.isHidden && issue.stringValue.contains("unavailable"),

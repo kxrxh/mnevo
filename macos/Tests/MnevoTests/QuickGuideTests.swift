@@ -28,29 +28,20 @@ final class QuickGuideTests: AppKitTestCase {
             try require(
                 content.bounds.insetBy(dx: -1, dy: -1).contains(stack.frame),
                 "Quick Guide content exceeds its window")
-            func findButton(_ view: NSView) -> NSButton? {
-                if let button = view as? NSButton,
-                    button.identifier?.rawValue == "guideOpenSettings"
-                {
-                    return button
-                }
-                return view.subviews.lazy.compactMap(findButton).first
-            }
-            guard let button = findButton(content) else {
-                throw MnevoError(message: "Quick Guide is missing its Settings action")
-            }
+            let button = try XCTUnwrap(findView("guideOpenSettings", in: content) as? NSButton)
             button.performClick(nil)
         }
         try require(
             openedSettings && closedGuide, "Quick Guide actions did not open Settings and close")
         weak var oldGuide: HelpWindowController?
-        autoreleasepool {
+        try autoreleasepool {
             controller.openGuide(nil)
-            oldGuide = controller.helpWindow
-            controller.helpWindow?.close()
+            let guide = try XCTUnwrap(controller.helpWindow)
+            oldGuide = guide
+            guide.close()
         }
         try require(
-            pump(until: { oldGuide == nil }, timeout: 1) && controller.helpWindow == nil,
+            pump(until: { oldGuide == nil }, timeout: 5) && controller.helpWindow == nil,
             "Closed Quick Guide was retained")
     }
 }

@@ -7,13 +7,7 @@ final class PreviewTests: AppKitTestCase {
     func testSpaceStartsAndContinuesSearchWithoutOpeningPreview() throws {
         let controller = AppDelegate()
         controller.storage = try Storage(path: ":memory:")
-        try controller.storage.save(
-            ClipboardCapture(
-                title: "Preview text", kind: "Text",
-                formats: [
-                    ClipboardFormat(
-                        item: 0, kind: "public.utf8-plain-text", data: Data("Preview text".utf8))
-                ]))
+        try controller.storage.saveText("Preview text")
         controller.setupWindow()
         defer {
             controller.pendingSearch?.cancel()
@@ -163,20 +157,19 @@ final class PreviewTests: AppKitTestCase {
         controller.table.hover?(0)
         XCTAssertNil(controller.pendingPreview)
         controller.settings.hoverPreview = true
+        controller.settings.hoverDelay = 1
         controller.panel.makeFirstResponder(controller.search)
         controller.search.selectText(nil)
         let editor = try XCTUnwrap(controller.search.currentEditor())
         controller.table.hover?(0)
-        try require(
-            !pump(until: { controller.previewPane != nil }, timeout: 1.1),
-            "brief hover must not open preview")
+        let first = try XCTUnwrap(controller.pendingPreview)
+        let earliest = DispatchTime.now() + controller.settings.hoverDelay
         controller.table.hover?(0)
+        XCTAssertTrue(first.isCancelled, "Movement must restart the hover delay")
         try require(
-            !pump(until: { controller.previewPane != nil }, timeout: 1.1),
-            "movement must restart dwell delay")
-        try require(
-            pump(until: { controller.previewPane?.isVisible == true }, timeout: 1.2),
-            "stationary hover should open after two seconds")
+            pump(until: { controller.previewPane?.isVisible == true }, timeout: 5),
+            "Stationary hover did not open a preview")
+        XCTAssertGreaterThanOrEqual(DispatchTime.now(), earliest, "Preview opened too early")
         XCTAssertEqual(controller.previewPane?.text.string, "Preview text")
         XCTAssertTrue(controller.panel.firstResponder === editor)
         controller.panel.orderOut(nil)

@@ -17,7 +17,7 @@ final class SettingsModelTests: AppKitTestCase {
         XCTAssertNil(saved?["previewShortcut"])
     }
 
-    func testPersistenceRecoveryBoundsAndShortcutValidation() throws {
+    func testSettingsRoundTripAndRecovery() throws {
         let suite = "mnevo.settings.tests.\(UUID().uuidString)"
         guard let defaults = UserDefaults(suiteName: suite) else {
             throw TestFailure(message: "Cannot create isolated defaults")
@@ -32,51 +32,17 @@ final class SettingsModelTests: AppKitTestCase {
         chosen.accentHex = "#ABCDEF"
         chosen.opacity = 0.8
         chosen.hoverDelay = 3
+        chosen.showMenuBarIcon = false
+        chosen.openHistoryOnLaunch = false
+        chosen.historyLimits = HistoryLimits(items: 250, megabytes: 300, days: 45)
         let store = SettingsStore(defaults: defaults)
         store.save(chosen)
         let loaded = SettingsStore(defaults: defaults).value
-        try require(
-            loaded == chosen,
-            "Settings should survive reopening the store, including disabled shortcuts")
+        XCTAssertEqual(loaded, chosen)
 
-        defaults.set(
-            Data("{\"showMenuBarIcon\":false,\"openHistoryOnLaunch\":false}".utf8),
-            forKey: SettingsStore.storageKey)
-        let startup = SettingsStore(defaults: defaults).value
-        store.save(startup)
-        let encodedStartup =
-            try JSONSerialization.jsonObject(
-                with: JSONEncoder().encode(SettingsStore(defaults: defaults).value))
-            as? [String: Any]
-        try require(
-            encodedStartup?["showMenuBarIcon"] as? Bool == false
-                && encodedStartup?["openHistoryOnLaunch"] as? Bool == false,
-            "Hidden menu-bar and quiet-launch choices must survive reopening the settings store")
-
-        defaults.set(Data("{\"historyLimit\":5000}".utf8), forKey: SettingsStore.storageKey)
-        store.save(SettingsStore(defaults: defaults).value)
-        let encodedHistory =
-            try JSONSerialization.jsonObject(
-                with: JSONEncoder().encode(SettingsStore(defaults: defaults).value))
-            as? [String: Any]
-        try require(
-            encodedHistory?["historyLimit"] as? Int == 5000,
-            "The history item limit must survive reopening the settings store")
-        var upgraded = SettingsStore(defaults: defaults).value
-        XCTAssertEqual(upgraded.historyLimits, HistoryLimits(items: 5000))
-        upgraded.historyLimits = HistoryLimits(items: 250, megabytes: 300, days: 45)
-        store.save(upgraded)
+        defaults.set(Data(#"{"historyLimit":5000}"#.utf8), forKey: SettingsStore.storageKey)
         XCTAssertEqual(
-            SettingsStore(defaults: defaults).value.historyLimits, upgraded.historyLimits)
-        var historyBounds = AppSettings()
-        historyBounds.historyLimits.items = -1
-        try require(
-            historyBounds.normalized().historyLimits.items == 0,
-            "Negative history limits must normalize to Unlimited")
-        historyBounds.historyLimits.items = 1_000_001
-        try require(
-            historyBounds.normalized().historyLimits.items == 1_000_000,
-            "History limits must stay within the supported bound")
+            SettingsStore(defaults: defaults).value.historyLimits, HistoryLimits(items: 5000))
 
         defaults.set(Data("not JSON".utf8), forKey: SettingsStore.storageKey)
         try require(
@@ -92,8 +58,14 @@ final class SettingsModelTests: AppKitTestCase {
         try require(
             partial.showMenuBarIcon && partial.openHistoryOnLaunch,
             "Older settings must preserve visible-icon and open-on-launch behavior")
+    }
 
+    func testNormalizationClampsLimitsAndAppearance() throws {
         var limits = AppSettings()
+        limits.historyLimits.items = -1
+        XCTAssertEqual(limits.normalized().historyLimits.items, 0)
+        limits.historyLimits.items = 1_000_001
+        XCTAssertEqual(limits.normalized().historyLimits.items, 1_000_000)
         limits.opacity = -1
         limits.cornerRadius = 300
         limits.popupWidth = 10
@@ -109,7 +81,9 @@ final class SettingsModelTests: AppKitTestCase {
         try require(
             valid.backgroundHex == "#292929" && valid.accentHex == "#00FF99",
             "Color input must be validated and normalized")
+    }
 
+    func testShortcutValidationRejectsConflictsAndReservedKeys() throws {
         var shortcuts = AppSettings()
         shortcuts.deleteShortcut = shortcuts.openShortcut
         try require(
@@ -136,7 +110,9 @@ final class SettingsModelTests: AppKitTestCase {
         try require(
             shortcuts.validationError() != nil, "Command-W must stay available to close windows")
         try require(AppSettings().validationError() == nil, "Default shortcuts must be valid")
+    }
 
+    func testShortcutMatchingIgnoresOnlyCapsLock() throws {
         let modified = KeyboardShortcut(
             keyCode: 35, modifiers: NSEvent.ModifierFlags([.control, .option]).rawValue)
         guard

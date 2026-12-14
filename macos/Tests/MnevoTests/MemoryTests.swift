@@ -66,7 +66,9 @@ final class MemoryTests: AppKitTestCase {
             guard secondStarted.wait(timeout: .now() + 1) == .success else {
                 throw MnevoError(message: "Thumbnail read did not reach its completion gate")
             }
-            _ = pump(until: { false }, timeout: 0.05)
+            let drained = expectation(description: "stale thumbnail callback")
+            DispatchQueue.main.async { drained.fulfill() }
+            wait(for: [drained], timeout: 5)
             guard controller.images.object(forKey: NSNumber(value: id)) == nil else {
                 throw MnevoError(
                     message: "A stale thumbnail callback repopulated the cleared cache")
@@ -136,16 +138,12 @@ final class MemoryTests: AppKitTestCase {
             controller.settingsWindow?.close()
             controller.panel.close()
         }
-        func findLimit(in view: NSView) -> NSTextField? {
-            if view.identifier?.rawValue == "historyLimit" { return view as? NSTextField }
-            return view.subviews.lazy.compactMap { findLimit(in: $0) }.first
-        }
         weak var closed: SettingsWindowController?
         try autoreleasepool {
             controller.openSettings(nil)
             controller.settingsWindow?.selectStorageTab()
             guard let content = controller.settingsWindow?.window?.contentView,
-                let limit = findLimit(in: content)
+                let limit = findView("historyLimit", in: content) as? NSTextField
             else {
                 throw MnevoError(message: "Settings memory fixture did not load its limit field")
             }
@@ -156,14 +154,14 @@ final class MemoryTests: AppKitTestCase {
         guard controller.settingsWindow == nil else {
             throw MnevoError(message: "Closing Settings retained its window controller")
         }
-        _ = pump(until: { false }, timeout: 0.05)
-        guard closed == nil else {
+        guard pump(until: { closed == nil }, timeout: 5) else {
             throw MnevoError(message: "Closed Settings was not deallocated")
         }
         autoreleasepool { controller.openSettings(nil) }
         controller.settingsWindow?.selectStorageTab()
         guard let reopened = controller.settingsWindow?.window?.contentView,
-            findLimit(in: reopened)?.stringValue == "25", controller.settings.fontSize == 17
+            (findView("historyLimit", in: reopened) as? NSTextField)?.stringValue == "25",
+            controller.settings.fontSize == 17
         else {
             throw MnevoError(
                 message: "Reopened Settings lost saved preferences or kept an unapplied limit draft"

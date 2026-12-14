@@ -50,28 +50,8 @@ fn treats_search_syntax_as_literal_user_input() {
 }
 
 #[test]
-fn bounds_results_and_pages_without_skipping_entries() {
-    let mut store = store();
-
-    for i in 0..125 {
-        insert(
-            &mut store,
-            &format!("Item {i}"),
-            format!("body {i}").as_bytes(),
-        );
-    }
-    let first = store.list("", 0).unwrap();
-    assert_eq!(first.len(), 50);
-    let next = store.list("", first.last().unwrap().id).unwrap();
-    assert_eq!(next.len(), 50);
-    assert!(!next
-        .iter()
-        .any(|entry| first.iter().any(|previous| previous.id == entry.id)));
-}
-
-#[test]
 fn paging_reports_exact_boundaries_without_skipping_or_repeating_entries() {
-    for count in [0, 49, 50, 51, 100, 101] {
+    for count in [0, 49, 50, 51, 100, 101, 125] {
         let mut store = store();
 
         let mut expected = (0..count)

@@ -5,7 +5,6 @@ import XCTest
 
 final class ShortcutRecorderTests: AppKitTestCase {
     func testShortcutCommitCancelAndWindowClose() throws {
-        _ = NSApplication.shared
         var changes: [AppSettings] = []
         var recording: [Bool] = []
         let controller = SettingsWindowController(settings: AppSettings()) { candidate in
@@ -13,17 +12,9 @@ final class ShortcutRecorderTests: AppKitTestCase {
             return nil
         }
         controller.onRecordingChanged = { recording.append($0) }
-        func find(_ view: NSView) -> NSButton? {
-            if view.identifier?.rawValue == "shortcutRecorder.Open history",
-                let button = view as? NSButton
-            {
-                return button
-            }
-            return view.subviews.lazy.compactMap(find).first
-        }
-        guard let content = controller.window?.contentView, let recorder = find(content) else {
-            throw TestFailure(message: "Missing shortcut recorder")
-        }
+        let content = try XCTUnwrap(controller.window?.contentView)
+        let recorder = try XCTUnwrap(
+            findView("shortcutRecorder.Open history", in: content) as? NSButton)
         func event(_ key: UInt16, flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
             guard
                 let value = NSEvent.keyEvent(

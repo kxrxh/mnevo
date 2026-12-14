@@ -88,13 +88,7 @@ final class PopupPlacementTests: AppKitTestCase {
         }
         for index in 0..<30 {
             let text = "Pointer placement entry \(index)"
-            try controller.storage.save(
-                ClipboardCapture(
-                    title: text, kind: "Text",
-                    formats: [
-                        ClipboardFormat(
-                            item: 0, kind: "public.utf8-plain-text", data: Data(text.utf8))
-                    ]))
+            try controller.storage.saveText(text)
         }
         controller.reload(immediate: true)
         try waitForRows(30)

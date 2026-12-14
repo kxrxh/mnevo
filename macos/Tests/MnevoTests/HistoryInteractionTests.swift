@@ -9,13 +9,7 @@ final class HistoryInteractionTests: AppKitTestCase {
         let controller = AppDelegate(clipboard: board)
         defer { finishClipboardWork(controller, board: board) }
         controller.storage = try Storage(path: ":memory:")
-        try controller.storage.save(
-            ClipboardCapture(
-                title: "orchard", kind: "Text",
-                formats: [
-                    ClipboardFormat(
-                        item: 0, kind: "public.utf8-plain-text", data: Data("orchard".utf8))
-                ]))
+        try controller.storage.saveText("orchard")
         controller.setupWindow()
         board.setString("initial", forType: .string)
         controller.lastCount = board.changeCount
@@ -68,14 +62,7 @@ final class HistoryInteractionTests: AppKitTestCase {
         let controller = AppDelegate(clipboard: board)
         defer { finishClipboardWork(controller, board: board) }
         controller.storage = try Storage(path: ":memory:")
-        try controller.storage.save(
-            ClipboardCapture(
-                title: "old history entry", kind: "Text",
-                formats: [
-                    ClipboardFormat(
-                        item: 0, kind: "public.utf8-plain-text",
-                        data: Data("old history entry".utf8))
-                ]))
+        try controller.storage.saveText("old history entry")
         controller.setupWindow()
         controller.reload(immediate: true)
         try require(pump(until: { controller.resultsReady }, timeout: 5), "History did not load")
