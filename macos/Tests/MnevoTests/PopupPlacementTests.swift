@@ -63,18 +63,20 @@ final class PopupPlacementTests: AppKitTestCase {
         controller.storage = try Storage(path: ":memory:")
         controller.setupWindow()
         defer { controller.panel.close() }
-        func waitForRows(_ count: Int) -> Bool {
-            let deadline = Date().addingTimeInterval(1)
-            while Date() < deadline {
-                if controller.resultsReady && controller.rows.count == count { return true }
-                _ = RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.01))
-            }
-            return false
+        func waitForRows(_ count: Int) throws {
+            try require(
+                pump(
+                    until: { controller.resultsReady || controller.historyLoadFailed }, timeout: 5),
+                "Timed out waiting for \(count) history rows")
+            try require(
+                !controller.historyLoadFailed,
+                controller.message.toolTip ?? "History failed to load")
+            try require(
+                controller.rows.count == count,
+                "Expected \(count) rows, found \(controller.rows.count)")
         }
         controller.showHistory(at: point)
-        guard waitForRows(0) else {
-            throw MnevoError(message: "Pointer-positioned history did not load")
-        }
+        try waitForRows(0)
         guard
             abs(controller.panel.frame.minX - point.x) <= 1
                 && abs(controller.panel.frame.maxY - point.y) <= 1
@@ -95,7 +97,7 @@ final class PopupPlacementTests: AppKitTestCase {
                     ]))
         }
         controller.reload(immediate: true)
-        guard waitForRows(30) else { throw MnevoError(message: "Growing history did not load") }
+        try waitForRows(30)
         guard visible.insetBy(dx: 7, dy: 7).contains(controller.panel.frame) else {
             throw MnevoError(
                 message:
