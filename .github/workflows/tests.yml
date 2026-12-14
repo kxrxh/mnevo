@@ -25,6 +25,13 @@ jobs:
           rustup toolchain install stable --profile minimal
           rustup default stable
 
+      - name: Cache Rust test dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: core -> ../.build/target
+          shared-key: tests
+          cache-bin: false
+
       - name: Run Rust tests
         run: ./scripts/test.sh --test-rust
 
@@ -38,11 +45,37 @@ jobs:
           persist-credentials: false
 
       - name: Set up build tools
+        id: tools
+        shell: bash
         run: |
-          xcodebuild -version
-          xcrun swift --version
+          {
+            xcodebuild -version
+            xcrun swift --version
+            xcrun --sdk macosx --show-sdk-path
+            xcrun --sdk macosx --show-sdk-build-version
+          } | tee "$RUNNER_TEMP/apple-toolchain"
+          digest=$(shasum -a 256 "$RUNNER_TEMP/apple-toolchain")
+          echo "apple=${digest%% *}" >> "$GITHUB_OUTPUT"
           rustup toolchain install stable --profile minimal
           rustup default stable
+
+      - name: Cache native Rust dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: core -> ../.build/target
+          shared-key: native-${{ steps.tools.outputs.apple }}
+          cache-bin: false
+
+      - name: Cache Swift and Clang modules
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .build/swift-module-cache
+            .build/clang-cache
+            .build/swift/*/debug/ModuleCache
+            .build/swift/out/SDKExplicitPrecompiledModules
+            .build/swift/out/ModuleCache.noindex
+          key: modules-${{ runner.os }}-${{ runner.arch }}-${{ steps.tools.outputs.apple }}-${{ hashFiles('macos/Package.swift', 'macos/Sources/MnevoCore/**', 'scripts/env.sh') }}
 
       - name: Build the native Rust library for XCTest
         timeout-minutes: 12

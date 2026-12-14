@@ -30,6 +30,8 @@ The checks include Rust tests, Clippy, rustfmt, Swift formatting and XCTest. Nat
 
 The [Lint](../.github/workflows/lint.yml) and [Tests](../.github/workflows/tests.yml) workflows run independently on pull requests and pushes to `main`. You can also start either workflow from Actions. Each workflow runs Rust on Linux and Swift on macOS, with separate results and logs.
 
+Clippy, Rust tests and macOS tests each cache their compiled Rust dependencies. The macOS test job also reuses Swift and Clang modules for the same Apple toolchain, SDK and Rust bridge headers. Every run builds the project and runs the checks. The DMG build uses a clean workspace.
+
 To run an individual check locally, pass `--lint-rust`, `--lint-swift` or `--test-rust` to `./scripts/test.sh`. For a focused Swift test, build the native Rust library first.
 
 ```sh
