@@ -25,6 +25,7 @@ final class AppDelegate: NSObject {
     var registeredShortcut: KeyboardShortcut?
     var eventHandler: EventHandlerRef?
     var timer: Timer?
+    var expiryTimer: Timer?
 
     // MARK: - History window controls
 
@@ -100,6 +101,7 @@ final class AppDelegate: NSObject {
     }
 
     deinit {
+        expiryTimer?.invalidate()
         releaseHotkeys()
         if let accessibilityObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(accessibilityObserver)

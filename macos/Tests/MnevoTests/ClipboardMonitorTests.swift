@@ -71,7 +71,7 @@ final class ClipboardMonitorTests: AppKitTestCase {
         defer { board.releaseGlobally() }
         let controller = AppDelegate(clipboard: board)
         controller.storage = try Storage(path: ":memory:")
-        try controller.storage.setHistoryLimit(51)
+        try controller.storage.setHistoryLimits(HistoryLimits(items: 51))
         for i in 1...51 {
             let text = "row \(i)"
             try controller.storage.save(

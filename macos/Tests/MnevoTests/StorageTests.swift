@@ -4,6 +4,68 @@ import XCTest
 @testable import Mnevo
 
 final class StorageTests: AppKitTestCase {
+    func testHourlyCleanupRunsWithoutACopyAndStopsWhenDisabled() throws {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: path) }
+        let app = AppDelegate(clipboard: .withUniqueName())
+        defer { app.clipboard.releaseGlobally() }
+        app.storage = try Storage(path: path.path)
+        try app.storage.save(
+            ClipboardCapture(
+                title: "Example", kind: "Text",
+                formats: [
+                    ClipboardFormat(
+                        item: 0, kind: "public.utf8-plain-text", data: Data("test".utf8))
+                ]))
+        let limits = HistoryLimits(items: 10, megabytes: 1, days: 7)
+        app.configureHistoryLimits(limits)
+        XCTAssertEqual(app.storageQueue.sync { app.storage.historyLimits }, limits)
+        let command = Process()
+        command.executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3")
+        command.arguments = [path.path, "UPDATE clips SET captured_at = 1"]
+        try command.run()
+        command.waitUntilExit()
+        XCTAssertEqual(command.terminationStatus, 0)
+        let timer = try XCTUnwrap(app.expiryTimer)
+        app.recording = false
+        timer.fire()
+        try app.storageQueue.sync {
+            XCTAssertEqual(try app.storage.usage().count, 0)
+            XCTAssertEqual(app.storage.historyLimits, limits)
+        }
+        app.configureHistoryLimits(HistoryLimits())
+        app.storageQueue.sync {}
+        XCTAssertFalse(timer.isValid)
+        XCTAssertNil(app.expiryTimer)
+    }
+
+    func testSizeLimitOnCaptureAndUnpin() throws {
+        let storage = try Storage(path: ":memory:")
+        func save(_ byte: UInt8, _ size: Int) throws {
+            try storage.save(
+                ClipboardCapture(
+                    title: String(byte), kind: "Image",
+                    formats: [
+                        ClipboardFormat(
+                            item: 0, kind: "public.png", data: Data(repeating: byte, count: size))
+                    ]))
+        }
+        try save(1, 600_000)
+        try save(2, 500_000)
+        let policy = HistoryLimits(megabytes: 1)
+        XCTAssertEqual(try storage.removalsForLimits(policy), 1)
+        XCTAssertEqual(try storage.setHistoryLimits(policy), 1)
+        let id = try XCTUnwrap(storage.page(query: "").entries.first?.id)
+        try storage.setPinned(id, pinned: true)
+        try save(3, 700_000)
+        XCTAssertThrowsError(try save(4, 1_000_001))
+        XCTAssertEqual(try storage.usage().unpinnedBytes, 700_000)
+        try storage.setPinned(id, pinned: false)
+        XCTAssertEqual(try storage.page(query: "").entries.map(\.title), ["3"])
+        try save(5, 400_000)
+        XCTAssertEqual(try storage.page(query: "").entries.map(\.title), ["5"])
+    }
+
     func testRetentionFailureRollsBackCaptureAndAllowsRetry() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
             "mnevo-retention-failure-\(UUID().uuidString)")
@@ -31,7 +93,7 @@ final class StorageTests: AppKitTestCase {
         let pinned = try XCTUnwrap(storage.page(query: "").entries.first)
         try storage.rename(pinned.id, name: "Saved snippet")
         try storage.save(clip("previous"))
-        try storage.setHistoryLimit(1)
+        try storage.setHistoryLimits(HistoryLimits(items: 1))
         let before = try storage.page(query: "").entries
         try sql(
             """
@@ -57,18 +119,19 @@ final class StorageTests: AppKitTestCase {
         let previous = try storage.page(query: "previous")
         try require(previous.entries.isEmpty)
 
-        try storage.setHistoryLimit(0)
+        try storage.setHistoryLimits(HistoryLimits(items: 0))
         try storage.save(clip("another"))
         try sql(
             "CREATE TRIGGER startup_fail BEFORE DELETE ON clips BEGIN SELECT RAISE(FAIL,'startup'); END;"
         )
-        XCTAssertThrowsError(try storage.setHistoryLimit(1))
-        XCTAssertEqual(storage.historyLimit, 0, "A rejected settings change must not take effect")
+        XCTAssertThrowsError(try storage.setHistoryLimits(HistoryLimits(items: 1)))
+        XCTAssertEqual(
+            storage.historyLimits.items, 0, "A rejected settings change must not take effect")
         let app = AppDelegate()
         app.storage = storage
-        app.configureHistoryLimit(1)
+        app.configureHistoryLimits(HistoryLimits(items: 1))
         try require(pump(until: { app.retentionIssue != nil }, timeout: 2))
-        XCTAssertEqual(app.storageQueue.sync { storage.historyLimit }, 1)
+        XCTAssertEqual(app.storageQueue.sync { storage.historyLimits.items }, 1)
         try sql("DROP TRIGGER startup_fail")
         try app.storageQueue.sync {
             try storage.save(clip("after restart"))
@@ -126,10 +189,10 @@ final class StorageTests: AppKitTestCase {
         try save("oldest entry")
         try save("middle entry")
         try save("newest entry")
-        guard try storage.removalsForLimit(2) == 1 else {
+        guard try storage.removalsForLimits(HistoryLimits(items: 2)) == 1 else {
             throw MnevoError(message: "Storage limit plan did not identify the oldest excess entry")
         }
-        guard try storage.setHistoryLimit(2) == 1 else {
+        guard try storage.setHistoryLimits(HistoryLimits(items: 2)) == 1 else {
             throw MnevoError(message: "Applying a storage limit did not remove excess history")
         }
         guard try storage.json("list", query: "oldest", as: [HistoryEntry].self).isEmpty else {
@@ -148,10 +211,12 @@ final class StorageTests: AppKitTestCase {
                     ClipboardFormat(
                         item: 0, kind: "public.utf8-plain-text", data: Data("external entry".utf8))
                 ]))
-        guard try storage.removalsForLimit(2) == 1, try storage.setHistoryLimit(2) == 1 else {
+        guard try storage.removalsForLimits(HistoryLimits(items: 2)) == 1,
+            try storage.setHistoryLimits(HistoryLimits(items: 2)) == 1
+        else {
             throw MnevoError(message: "Reapplying the same limit did not enforce its deletion plan")
         }
-        try storage.setHistoryLimit(0)
+        try storage.setHistoryLimits(HistoryLimits(items: 0))
         try save("unlimited entry")
         let usage = try storage.usage()
         guard usage.count == 3 && usage.diskBytes > 0 && usage.rawBytes >= usage.storedBytes else {
@@ -180,7 +245,7 @@ final class StorageTests: AppKitTestCase {
         guard controller.settingsWindow?.isStorageTabSelected == true else {
             throw MnevoError(message: "Storage Info did not open the Storage tab")
         }
-        controller.applyHistoryLimit(2)
+        controller.applyHistoryLimits(HistoryLimits(items: 2))
         var appearance = controller.settings
         appearance.fontSize = 17
         _ = controller.applySettings(appearance)
@@ -191,7 +256,7 @@ final class StorageTests: AppKitTestCase {
             }
             return !controller.storageOperationPending
         }
-        guard waitForStorage(), controller.settings.historyLimit == 2,
+        guard waitForStorage(), controller.settings.historyLimits.items == 2,
             controller.settings.fontSize == 17
         else {
             throw MnevoError(
@@ -217,9 +282,10 @@ final class StorageTests: AppKitTestCase {
             throw MnevoError(message: "Async compaction did not complete")
         }
         var unlimited = controller.settings
-        unlimited.historyLimit = 0
+        unlimited.historyLimits.items = 0
         _ = controller.applySettings(unlimited)
-        guard controller.storageQueue.sync(execute: { controller.storage.historyLimit }) == 0 else {
+        guard controller.storageQueue.sync(execute: { controller.storage.historyLimits.items }) == 0
+        else {
             throw MnevoError(
                 message: "Resetting retention to Unlimited did not update the storage queue")
         }

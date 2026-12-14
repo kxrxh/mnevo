@@ -103,7 +103,7 @@ final class UpdateWindowTests: AppKitTestCase {
         for menu in [help, controller.statusMenu] {
             let item = try XCTUnwrap(
                 menu.items.first { $0.action == #selector(AppDelegate.checkForUpdates(_:)) })
-            XCTAssertEqual(item.title, "Check for Updates…")
+            XCTAssertEqual(item.title, "Check for Updates")
             XCTAssertTrue(item.target === controller)
         }
     }

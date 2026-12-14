@@ -25,11 +25,11 @@ final class HistoryStateTests: AppKitTestCase {
         menu.update()
         let commands = menu.items.filter { $0.action != nil || $0.hasSubmenu }
         XCTAssertEqual(
-            commands.prefix(3).map(\.title), ["Unpin", "Rename Snippet…", "Delete Item"])
+            commands.prefix(3).map(\.title), ["Unpin", "Rename Snippet", "Delete Item"])
         XCTAssertTrue(commands.allSatisfy { $0.image != nil })
         XCTAssertNil(menu.item(withTitle: "Show Older Items"))
         XCTAssertNil(menu.item(withTitle: "Show Newest Items"))
-        XCTAssertEqual(menu.item(withTitle: "Settings…")?.keyEquivalent, ",")
+        XCTAssertEqual(menu.item(withTitle: "Settings")?.keyEquivalent, ",")
         XCTAssertEqual(menu.item(withTitle: "Quit Mnevo")?.keyEquivalent, "q")
         let pause = try XCTUnwrap(menu.item(withTitle: "Pause Recording"))
         controller.toggleRecording(pause)

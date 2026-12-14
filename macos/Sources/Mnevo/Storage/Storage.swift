@@ -15,7 +15,7 @@ final class Storage {
 
     private let handle: UnsafeMutableRawPointer
     let path: String
-    private(set) var historyLimit = 0
+    private(set) var historyLimits = HistoryLimits()
 
     init(path: String) throws {
         guard let handle = ck_open(path) else {
@@ -29,20 +29,36 @@ final class Storage {
 
     // MARK: - Retention and disk usage
 
-    func removalsForLimit(_ limit: Int) throws -> Int64 {
-        try json("prune-plan", id: Int64(limit), as: PrunePlan.self).deleteCount
+    private func limitsQuery(_ limits: HistoryLimits) throws -> String {
+        guard limits.isValid else { throw MnevoError(message: "Invalid history limits.") }
+        let data = try JSONEncoder().encode([
+            "items": Int64(limits.items), "bytes": limits.bytes, "days": Int64(limits.days),
+        ])
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    func removalsForLimits(_ limits: HistoryLimits) throws -> Int64 {
+        try json("plan-limits", query: limitsQuery(limits), as: PrunePlan.self).deleteCount
     }
 
     // Already accepted preferences must also apply to the next capture if startup pruning fails.
-    func restoreHistoryLimit(_ limit: Int) throws {
-        if limit >= 0 { historyLimit = limit }
-        try setHistoryLimit(limit)
+    func restoreHistoryLimits(_ limits: HistoryLimits) throws {
+        if limits.isValid { historyLimits = limits }
+        try setHistoryLimits(limits)
     }
 
-    @discardableResult func setHistoryLimit(_ limit: Int) throws -> Int64 {
-        let result = try json("prune", id: Int64(limit), as: PruneResult.self)
-        historyLimit = limit
+    @discardableResult func setHistoryLimits(_ limits: HistoryLimits) throws -> Int64 {
+        let result = try json("apply-limits", query: limitsQuery(limits), as: PruneResult.self)
+        historyLimits = limits
         return result.deletedCount
+    }
+
+    func expireHistory() throws -> Int64 {
+        guard historyLimits.days > 0 else { return 0 }
+        return try json(
+            "apply-limits", query: limitsQuery(HistoryLimits(days: historyLimits.days)),
+            as: PruneResult.self
+        ).deletedCount
     }
 
     func compact() throws {
@@ -65,7 +81,7 @@ final class Storage {
         }
         return StorageUsage(
             count: stats.count, rawBytes: stats.rawBytes, storedBytes: stats.storedBytes,
-            diskBytes: diskBytes)
+            unpinnedBytes: stats.unpinnedBytes, diskBytes: diskBytes)
     }
 
     // MARK: - Paged history and saved snippets
@@ -81,7 +97,8 @@ final class Storage {
 
     func setPinned(_ id: Int64, pinned: Bool) throws {
         let _: [String: String] = try json(
-            pinned ? "pin" : "unpin-with-limit", id: id, query: String(historyLimit),
+            pinned ? "pin" : "unpin-with-limits", id: id,
+            query: pinned ? "" : limitsQuery(historyLimits),
             as: [String: String].self)
     }
 
@@ -121,7 +138,10 @@ final class Storage {
                 try require(result == 1)
             }
 
-            try require(ck_commit_with_limit(handle, Int64(historyLimit)) > 0)
+            try require(
+                ck_commit_with_limits(
+                    handle, Int64(historyLimits.items), historyLimits.bytes,
+                    Int64(historyLimits.days)) > 0)
         } catch {
             _ = ck_abort(handle)
             throw error

@@ -86,7 +86,7 @@ final class ShortcutRecorder: NSButton {
     }
 
     private func refreshTitle() {
-        title = recording ? "Type shortcut…" : (shortcut?.displayName ?? "Record shortcut…")
+        title = recording ? "Type shortcut" : (shortcut?.displayName ?? "Record shortcut")
         setAccessibilityValue(title)
     }
 }

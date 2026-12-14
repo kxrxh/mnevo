@@ -15,7 +15,7 @@ extension AppDelegate: NSApplicationDelegate {
             installHistoryKeyMonitor()
 
             try startClipboardMonitoring()
-            configureHistoryLimit(settings.historyLimit)
+            configureHistoryLimits(settings.historyLimits)
             updateRecordingPresentation()
             if preview || settings.openHistoryOnLaunch { showHistory(nil) }
         } catch { showFatal(error) }
@@ -92,6 +92,7 @@ extension AppDelegate: NSApplicationDelegate {
         shuttingDown = true
         cancelCopy()
         timer?.invalidate()
+        expiryTimer?.invalidate()
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         pendingSearch?.cancel()
         releaseHotkeys()

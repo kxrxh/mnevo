@@ -62,14 +62,20 @@ final class SettingsModelTests: AppKitTestCase {
         try require(
             encodedHistory?["historyLimit"] as? Int == 5000,
             "The history item limit must survive reopening the settings store")
+        var upgraded = SettingsStore(defaults: defaults).value
+        XCTAssertEqual(upgraded.historyLimits, HistoryLimits(items: 5000))
+        upgraded.historyLimits = HistoryLimits(items: 250, megabytes: 300, days: 45)
+        store.save(upgraded)
+        XCTAssertEqual(
+            SettingsStore(defaults: defaults).value.historyLimits, upgraded.historyLimits)
         var historyBounds = AppSettings()
-        historyBounds.historyLimit = -1
+        historyBounds.historyLimits.items = -1
         try require(
-            historyBounds.normalized().historyLimit == 0,
+            historyBounds.normalized().historyLimits.items == 0,
             "Negative history limits must normalize to Unlimited")
-        historyBounds.historyLimit = 1_000_001
+        historyBounds.historyLimits.items = 1_000_001
         try require(
-            historyBounds.normalized().historyLimit == 1_000_000,
+            historyBounds.normalized().historyLimits.items == 1_000_000,
             "History limits must stay within the supported bound")
 
         defaults.set(Data("not JSON".utf8), forKey: SettingsStore.storageKey)

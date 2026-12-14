@@ -37,11 +37,13 @@ struct Statistics: Decodable {
     let count: Int64
     let rawBytes: Int64
     let storedBytes: Int64
+    let unpinnedBytes: Int64
 }
 
 struct StorageUsage {
     let count: Int64
     let rawBytes: Int64
     let storedBytes: Int64
+    let unpinnedBytes: Int64
     let diskBytes: Int64
 }

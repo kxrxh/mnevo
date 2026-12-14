@@ -15,7 +15,7 @@ extension AppDelegate: NSMenuItemValidation {
         addAction(statusMenu, "Open History", "clipboard", #selector(showHistory(_:)))
         statusMenu.addItem(.separator())
         addHistoryControls(to: statusMenu)
-        addAction(statusMenu, "Clear History…", "trash", #selector(clearHistory(_:)))
+        addAction(statusMenu, "Clear History", "trash", #selector(clearHistory(_:)))
         statusMenu.addItem(.separator())
         addHelpActions(to: statusMenu)
         addQuit(to: statusMenu)
@@ -64,7 +64,7 @@ extension AppDelegate: NSMenuItemValidation {
             #selector(togglePinSelected(_:)))
         pin.representedObject = entry
         let name = addAction(
-            menu, entry.customTitle == nil ? "Name Snippet…" : "Rename Snippet…", "pencil",
+            menu, entry.customTitle == nil ? "Name Snippet" : "Rename Snippet", "pencil",
             #selector(renameSelected(_:)))
         name.representedObject = entry
         let delete = addAction(menu, "Delete Item", "trash", #selector(deleteSelected(_:)))
@@ -73,14 +73,14 @@ extension AppDelegate: NSMenuItemValidation {
 
     private func addHistoryControls(to menu: NSMenu) {
         addAction(menu, "Pause Recording", "pause.circle", #selector(toggleRecording(_:)))
-        addAction(menu, "Manage Storage…", "internaldrive", #selector(storageInfo(_:)))
-        addAction(menu, "Settings…", "gearshape", #selector(openSettings(_:)), key: ",")
+        addAction(menu, "Manage Storage", "internaldrive", #selector(storageInfo(_:)))
+        addAction(menu, "Settings", "gearshape", #selector(openSettings(_:)), key: ",")
     }
 
     private func addHelpActions(to menu: NSMenu) {
         addAction(menu, "Quick Guide", "book", #selector(openGuide(_:)))
         addAction(
-            menu, "Check for Updates…", "arrow.triangle.2.circlepath",
+            menu, "Check for Updates", "arrow.triangle.2.circlepath",
             #selector(checkForUpdates(_:)))
         addAction(menu, "About Mnevo", "info.circle", #selector(about(_:)))
     }

@@ -81,7 +81,7 @@ extension SettingsWindowController {
         documentView.addSubview(contentStack)
 
         let resetButton = NSButton(
-            title: "Reset All Settings…", target: self, action: #selector(resetDefaults))
+            title: "Reset All Settings", target: self, action: #selector(resetDefaults))
         resetButton.bezelStyle = .rounded
         resetButton.identifier = NSUserInterfaceItemIdentifier("resetAllSettings")
         resetButton.toolTip =

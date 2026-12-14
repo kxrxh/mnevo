@@ -132,6 +132,13 @@ query!(STATS, "maintenance/stats");
 query!(CHECKPOINT, "maintenance/checkpoint");
 query!(COUNT, "maintenance/count");
 query!(PRUNE, "maintenance/prune");
+query!(PLAN_LIMITS, "maintenance/plan_limits");
+query!(EXPIRED, "maintenance/expired");
+query!(OVERSIZED, "maintenance/oversized");
+query!(USAGE, "maintenance/usage");
+query!(PRUNE_BYTES, "maintenance/prune_bytes");
+query!(OVER_BUDGET, "maintenance/over_budget");
+script!(UPGRADE_RETENTION, "scripts/upgrade/retention.sql");
 
 // Schema and transaction scripts
 

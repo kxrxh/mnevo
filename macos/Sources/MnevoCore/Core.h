@@ -22,6 +22,7 @@ int32_t ck_set_preview(void *store, const char *kind, const char *detail,
 int64_t ck_commit(void *store);
 /* A zero limit keeps all unpinned history; failed cleanup leaves capture abortable. */
 int64_t ck_commit_with_limit(void *store, int64_t max_items);
+int64_t ck_commit_with_limits(void *store, int64_t items, int64_t bytes, int64_t days);
 int32_t ck_abort(void *store);
 
 /* Metadata stays separate from full payload reads. */

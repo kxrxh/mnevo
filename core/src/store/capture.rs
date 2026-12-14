@@ -88,9 +88,14 @@ impl Store {
 
     /// Commits the capture and retention together; zero keeps all unpinned history.
     pub fn commit_with_limit(&mut self, max_items: i64) -> Result<i64> {
-        if max_items < 0 {
-            return Err(Error::InvalidInput("history limit must not be negative"));
-        }
+        self.commit_with_limits(super::Limits {
+            items: max_items,
+            ..Default::default()
+        })
+    }
+
+    pub(crate) fn commit_with_limits(&mut self, limits: super::Limits) -> Result<i64> {
+        limits.validate()?;
         let pending = self
             .pending
             .as_ref()
@@ -107,9 +112,12 @@ impl Store {
         if sql::SET_DIGEST.execute(&self.db, params![digest.as_slice(), id])? != 1 {
             return Err(Error::InvalidState("pending capture disappeared"));
         }
-        if max_items > 0 {
-            sql::PRUNE.execute(&self.db, [max_items - 1])?;
+        if limits.bytes > 0
+            && sql::OVER_BUDGET.one(&self.db, [id, limits.bytes], |row| row.get::<_, bool>(0))?
+        {
+            return Err(Error::LimitExceeded("item exceeds the history size limit"));
         }
+        limits.enforce(&self.db)?;
         sql::COMMIT_CAPTURE.run(&self.db)?;
 
         self.pending = None;

@@ -1,6 +1,7 @@
 //! C bridge used by Swift: one handle stays on one storage queue.
 //! Returned strings and byte buffers belong to Rust until their matching `ck_*_free` call.
 
+use crate::store::Limits;
 use crate::{html_plain, Error, HistoryCursor, Result, Store, MAX_REPRESENTATION};
 use serde::Deserialize;
 use std::cell::{Cell, RefCell};
@@ -134,7 +135,19 @@ unsafe extern "C" fn ck_commit(handle: *mut c_void) -> i64 {
 
 #[no_mangle]
 unsafe extern "C" fn ck_commit_with_limit(handle: *mut c_void, max_items: i64) -> i64 {
-    match borrow_store(handle).and_then(|store| store.commit_with_limit(max_items)) {
+    ck_commit_with_limits(handle, max_items, 0, 0)
+}
+
+#[no_mangle]
+unsafe extern "C" fn ck_commit_with_limits(
+    handle: *mut c_void,
+    items: i64,
+    bytes: i64,
+    days: i64,
+) -> i64 {
+    match borrow_store(handle)
+        .and_then(|store| store.commit_with_limits(Limits { items, bytes, days }))
+    {
         Ok(id) => id,
         Err(error) => {
             record_error(error);
@@ -180,7 +193,7 @@ struct PageRequest {
     before: Option<HistoryCursor>,
 }
 
-// Only search, page, unpin-with-limit, and rename operations borrow the query pointer.
+// Borrow the query pointer only for operations with a text argument.
 unsafe fn dispatch_json_operation(
     store: &mut Store,
     operation: &str,
@@ -199,6 +212,17 @@ unsafe fn dispatch_json_operation(
             }
             let request: PageRequest = serde_json::from_str(request)?;
             serde_json::to_value(store.page_after(&request.query, request.before)?)?
+        }
+        "plan-limits" | "apply-limits" | "unpin-with-limits" => {
+            let limits: Limits = serde_json::from_str(borrow_text(query)?)?;
+            match operation {
+                "plan-limits" => serde_json::json!({"delete_count": store.plan_limits(limits)?}),
+                "apply-limits" => serde_json::json!({"deleted_count": store.apply_limits(limits)?}),
+                _ => {
+                    store.set_pinned_with_limits(id, false, limits)?;
+                    serde_json::json!({})
+                }
+            }
         }
         "unpin-with-limit" => {
             let limit: i64 = serde_json::from_str(borrow_text(query)?)?;

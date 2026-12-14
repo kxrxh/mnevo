@@ -4,12 +4,21 @@ enum AppTheme: String, Codable, CaseIterable { case system, light, dark }
 
 enum SurfaceStyle: String, Codable, CaseIterable { case solid, frosted, liquidGlass }
 
+struct HistoryLimits: Equatable {
+    var items = 0
+    var megabytes = 0
+    var days = 0
+
+    var bytes: Int64 { Int64(megabytes) * 1_000_000 }
+    var isValid: Bool { [items, megabytes, days].allSatisfy { (0...1_000_000).contains($0) } }
+}
+
 struct AppSettings: Codable, Equatable {
     // MARK: - Defaults
 
     var showMenuBarIcon = true
     var openHistoryOnLaunch = true
-    var historyLimit = 0
+    var historyLimits = HistoryLimits()
 
     var openShortcut: KeyboardShortcut? = KeyboardShortcut(
         keyCode: 9, modifiers: NSEvent.ModifierFlags([.command, .shift]).rawValue)
@@ -34,7 +43,8 @@ struct AppSettings: Codable, Equatable {
     // MARK: - Persistence
 
     private enum CodingKeys: String, CodingKey {
-        case showMenuBarIcon, openHistoryOnLaunch, historyLimit, openShortcut,
+        case showMenuBarIcon, openHistoryOnLaunch, historyLimit, historyMegabytes, historyDays,
+            openShortcut,
             deleteShortcut, theme, surface, useCustomBackground, backgroundHex, accentHex, opacity,
             cornerRadius, popupWidth, fontSize, showThumbnails, hoverPreview, hoverDelay
     }
@@ -54,7 +64,9 @@ struct AppSettings: Codable, Equatable {
 
         showMenuBarIcon = field(.showMenuBarIcon, showMenuBarIcon)
         openHistoryOnLaunch = field(.openHistoryOnLaunch, openHistoryOnLaunch)
-        historyLimit = field(.historyLimit, historyLimit)
+        historyLimits.items = field(.historyLimit, 0)
+        historyLimits.megabytes = field(.historyMegabytes, 0)
+        historyLimits.days = field(.historyDays, 0)
         openShortcut = shortcut(.openShortcut, openShortcut)
         deleteShortcut = shortcut(.deleteShortcut, deleteShortcut)
         theme = field(.theme, theme)
@@ -75,7 +87,9 @@ struct AppSettings: Codable, Equatable {
         var fields = encoder.container(keyedBy: CodingKeys.self)
         try fields.encode(showMenuBarIcon, forKey: .showMenuBarIcon)
         try fields.encode(openHistoryOnLaunch, forKey: .openHistoryOnLaunch)
-        try fields.encode(historyLimit, forKey: .historyLimit)
+        try fields.encode(historyLimits.items, forKey: .historyLimit)
+        try fields.encode(historyLimits.megabytes, forKey: .historyMegabytes)
+        try fields.encode(historyLimits.days, forKey: .historyDays)
         try fields.encode(openShortcut, forKey: .openShortcut)
         try fields.encode(deleteShortcut, forKey: .deleteShortcut)
         try fields.encode(theme, forKey: .theme)
@@ -107,7 +121,9 @@ struct AppSettings: Codable, Equatable {
 
         result.openShortcut = openShortcut?.normalized
         result.deleteShortcut = deleteShortcut?.normalized
-        result.historyLimit = min(1_000_000, max(0, historyLimit))
+        result.historyLimits.items = min(1_000_000, max(0, historyLimits.items))
+        result.historyLimits.megabytes = min(1_000_000, max(0, historyLimits.megabytes))
+        result.historyLimits.days = min(1_000_000, max(0, historyLimits.days))
         result.opacity = clamped(opacity, 0.65...1, fallback: 1)
         result.cornerRadius = clamped(cornerRadius, 0...24, fallback: 12)
         result.popupWidth = clamped(popupWidth, 420...720, fallback: 520)

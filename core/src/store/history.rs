@@ -167,16 +167,30 @@ impl Store {
     }
 
     pub fn set_pinned_with_limit(&mut self, id: i64, pinned: bool, limit: i64) -> Result<()> {
+        self.set_pinned_with_limits(
+            id,
+            pinned,
+            super::Limits {
+                items: limit,
+                ..Default::default()
+            },
+        )
+    }
+
+    pub(crate) fn set_pinned_with_limits(
+        &mut self,
+        id: i64,
+        pinned: bool,
+        limits: super::Limits,
+    ) -> Result<()> {
         self.require_finished_capture()?;
-        if limit < 0 {
-            return Err(Error::InvalidInput("history limit must not be negative"));
-        }
+        limits.validate()?;
         let transaction = self.db.transaction()?;
         if sql::SET_PINNED.execute(&transaction, params![id, pinned])? == 0 {
             return Err(Error::InvalidInput("history item no longer exists"));
         }
-        if !pinned && limit > 0 {
-            sql::PRUNE.execute(&transaction, [limit - 1])?;
+        if !pinned {
+            limits.enforce(&transaction)?;
         }
         transaction.commit()?;
         Ok(())

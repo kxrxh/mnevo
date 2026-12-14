@@ -167,7 +167,7 @@ extension AppDelegate {
 
     private func makeHistoryFooter() -> NSStackView {
         let clearHistoryButton = NSButton(
-            title: "Clear History…", target: self, action: #selector(clearHistory(_:)))
+            title: "Clear History", target: self, action: #selector(clearHistory(_:)))
         clearButton = clearHistoryButton
         clearHistoryButton.isBordered = false
         clearHistoryButton.font = .systemFont(ofSize: 12)

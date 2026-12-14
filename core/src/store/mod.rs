@@ -7,6 +7,7 @@ mod capture;
 mod history;
 mod index;
 mod maintenance;
+pub(crate) use maintenance::Limits;
 mod payload;
 mod previews;
 mod schema;

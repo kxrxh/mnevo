@@ -14,10 +14,10 @@ extension AppDelegate {
             if let error = replaceOpenShortcut(normalized.openShortcut) { return error }
             openShortcutIssue = nil
         }
-        let limitChanged = normalized.historyLimit != settings.historyLimit
+        let limitChanged = normalized.historyLimits != settings.historyLimits
         settings = normalized
         settingsStore?.save(normalized)
-        if limitChanged { configureHistoryLimit(normalized.historyLimit) }
+        if limitChanged { configureHistoryLimits(normalized.historyLimits) }
         statusItem?.isVisible = normalized.showMenuBarIcon
         applyAppearance()
         closePreview()
@@ -77,7 +77,7 @@ extension AppDelegate {
             self?.refreshStorageUsage()
         }
         settingsWindow?.onRefreshStorage = { [weak self] in self?.refreshStorageUsage() }
-        settingsWindow?.onApplyHistoryLimit = { [weak self] in self?.applyHistoryLimit($0) }
+        settingsWindow?.onApplyHistoryLimits = { [weak self] in self?.applyHistoryLimits($0) }
         settingsWindow?.onCompactStorage = { [weak self] in self?.compactStorage() }
         settingsWindow?.onClearStorage = { [weak self] in self?.clearHistory(nil) }
         settingsWindow?.onRevealStorage = { [weak self] in

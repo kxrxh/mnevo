@@ -70,7 +70,9 @@ The database lives at `~/Library/Application Support/Mnevo/history.sqlite`. On f
 
 New text captures use search documents of at most 256 KiB of body text each. Prefixes can match across documents, file URLs and the custom name of a single clip. Search relies on documents being inserted in capture order. Clear History and Free Up Space merge both full-text indexes to remove deleted terms. This does not erase filesystem snapshots or backups.
 
-Pins and custom names are metadata. Naming never changes the original clipboard bytes. History pages sort by pin status and capture ID, and return a cursor containing both values. Keep that cursor intact when requesting the next page. Pinned items sit outside the history limit and survive Clear History. Unpinning immediately reapplies the limit in the same transaction, so an older clip can be removed.
+Pins and custom names are metadata. Naming never changes the original clipboard bytes. History pages sort by pin status and capture ID, and return a cursor containing both values. Keep that cursor intact when requesting the next page. Pinned items sit outside all limits and survive Clear History. Unpinning immediately reapplies the limits in the same transaction.
+
+Schema version 2 timestamps existing clips at upgrade. A repeat capture refreshes its timestamp. The age limit uses 24-hour days and runs on startup, capture, unpin, limit changes and an hourly timer. Expired and individually oversized items are removed before the count and byte limits apply. A new clip too large to fit by itself rolls back without evicting earlier clips. The byte limit uses decimal MB and includes compressed formats, thumbnails and previews. Triggers maintain the unpinned byte total. The database file can be larger because it also holds pins, indexes and reusable pages.
 
 Storage uses rollback journaling (`DELETE`) with `synchronous=EXTRA`, chosen for faster image captures in a 100k-entry text/PNG benchmark on macOS. Existing WAL databases are converted by SQLite when opened.
 

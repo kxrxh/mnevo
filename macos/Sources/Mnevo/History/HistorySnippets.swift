@@ -17,11 +17,11 @@ extension AppDelegate {
 
     @objc func togglePinSelected(_ sender: Any?) {
         guard let entry = entryForAction(sender) else { return }
-        if entry.pinned && settings.historyLimit > 0 {
+        if entry.pinned && settings.historyLimits != HistoryLimits() {
             let alert = NSAlert()
             alert.messageText = "Unpin this item?"
             alert.informativeText =
-                "If history is full, the oldest unpinned item will be deleted. That could be this item."
+                "Your history limits will apply immediately. This item or other unpinned items may be deleted."
             alert.addButton(withTitle: "Cancel")
             alert.addButton(withTitle: "Unpin")
             guard alert.runModal() == .alertSecondButtonReturn else { return }

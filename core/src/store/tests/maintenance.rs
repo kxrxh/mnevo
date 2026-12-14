@@ -240,3 +240,96 @@ fn cleanup_removes_terms_even_when_the_index_has_one_segment() {
         .unwrap();
     assert_eq!(hits, 0);
 }
+
+#[test]
+fn combined_limits_plan_matches_cleanup_and_unpin() {
+    use crate::store::Limits;
+    let mut store = store();
+    let pin = insert(&mut store, "Pin", b"saved");
+    store.set_pinned(pin, true).unwrap();
+    let expired = insert(&mut store, "Expired", b"expired");
+    let old = insert(&mut store, "Old", b"12345");
+    insert(&mut store, "Larger than budget", b"123456789012345");
+    let middle = insert(&mut store, "Middle", b"1234");
+    let new = insert(&mut store, "New", b"123");
+    store
+        .db
+        .execute(
+            "UPDATE clips SET captured_at = unixepoch() - 172800 WHERE id IN (?1,?2)",
+            [pin, expired],
+        )
+        .unwrap();
+    let limits = Limits {
+        items: 3,
+        bytes: 8,
+        days: 1,
+    };
+    assert_eq!(store.plan_limits(limits).unwrap(), 3);
+    assert_eq!(store.list("", 0).unwrap().len(), 6);
+    assert_eq!(store.apply_limits(limits).unwrap(), 3);
+    assert_eq!(
+        store
+            .list("", 0)
+            .unwrap()
+            .iter()
+            .map(|e| e.id)
+            .collect::<Vec<_>>(),
+        [pin, new, middle]
+    );
+    assert!(store.read(old, 0, "public.utf8-plain-text").is_err());
+    store.set_pinned_with_limits(pin, false, limits).unwrap();
+    assert_eq!(store.list("", 0).unwrap().len(), 2);
+    assert_eq!(store.plan_limits(limits).unwrap(), 0);
+}
+
+#[test]
+fn byte_limit_counts_display_assets_and_rejects_an_oversized_capture_without_evicting_history() {
+    use crate::store::Limits;
+    let mut store = store();
+    let old = insert(&mut store, "Previous", b"1234");
+    let limits = Limits {
+        bytes: 10,
+        ..Default::default()
+    };
+    store.begin("Image", "Image").unwrap();
+    store.add(0, "public.png", b"123").unwrap();
+    store.set_thumbnail(b"123").unwrap();
+    store.set_preview("image", "", b"12345").unwrap();
+    assert!(store.commit_with_limits(limits).is_err());
+    store.abort().unwrap();
+    assert_eq!(store.list("", 0).unwrap()[0].id, old);
+    store.begin("Image", "Image").unwrap();
+    store.add(0, "public.png", b"123").unwrap();
+    store.set_thumbnail(b"123").unwrap();
+    store.set_preview("image", "", b"1234").unwrap();
+    let image = store.commit_with_limits(limits).unwrap();
+    let rows = store.list("", 0).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].id, image);
+    store.rename(image, "Keep").unwrap();
+    let recent = insert(&mut store, "Text", b"1234567890");
+    assert_eq!(store.apply_limits(limits).unwrap(), 0);
+    store.set_pinned_with_limits(image, false, limits).unwrap();
+    assert_eq!(store.list("", 0).unwrap()[0].id, recent);
+    assert_eq!(store.list("", 0).unwrap().len(), 1);
+}
+
+#[test]
+fn age_cleanup_is_independent_and_a_repeat_resets_the_clock() {
+    use crate::store::Limits;
+    let mut store = store();
+    insert(&mut store, "Expired", b"expired");
+    insert(&mut store, "Original", b"same");
+    store
+        .db
+        .execute("UPDATE clips SET captured_at = unixepoch() - 86401", [])
+        .unwrap();
+    let repeated = insert(&mut store, "Recent", b"same");
+    let age = Limits {
+        days: 1,
+        ..Default::default()
+    };
+    assert_eq!(store.plan_limits(age).unwrap(), 1);
+    assert_eq!(store.apply_limits(age).unwrap(), 1);
+    assert_eq!(store.list("", 0).unwrap()[0].id, repeated);
+}

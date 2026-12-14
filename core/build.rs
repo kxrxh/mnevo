@@ -9,6 +9,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     // Use the bundled SQLite version, never a developer's history database.
     let database = Connection::open_in_memory()?;
     execute_script(&database, Path::new("sql/schema.sql"))?;
+    execute_script(&database, Path::new("sql/scripts/upgrade/retention.sql"))?;
     validate_queries(&database, Path::new("sql/queries"))?;
     execute_script(&database, Path::new("sql/scripts/upgrade/documents.sql"))?;
 

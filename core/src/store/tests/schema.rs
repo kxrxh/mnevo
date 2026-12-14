@@ -110,3 +110,48 @@ fn existing_history_upgrades_file_search_once_without_replacing_clips() {
     }
     std::fs::remove_file(path).unwrap();
 }
+
+#[test]
+fn version_one_history_gets_a_full_age_window_and_counts_existing_assets_once() {
+    use crate::store::{sql, Limits};
+    let path = std::env::temp_dir().join(format!(
+        "mnevo-retention-{}-{}.sqlite",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    {
+        let db = rusqlite::Connection::open(&path).unwrap();
+        sql::SCHEMA.run(&db).unwrap();
+        db.execute_batch(
+            "PRAGMA user_version=1;
+             INSERT INTO clips(id,title,kind,pinned,stored_bytes) VALUES
+                (1,'Legacy','Text',0,4),(2,'Pinned','Text',1,30);
+             INSERT INTO thumbnails(clip_id,data) VALUES(1,x'1122');
+             INSERT INTO previews(clip_id,kind,detail,data) VALUES(1,'image','',x'112233');",
+        )
+        .unwrap();
+    }
+    let age = Limits {
+        days: 1,
+        ..Default::default()
+    };
+    {
+        let mut store = Store::open(&path).unwrap();
+        assert_eq!(store.apply_limits(age).unwrap(), 0);
+        assert_eq!(store.stats().unwrap()["unpinned_bytes"], 9);
+        store
+            .db
+            .execute("UPDATE clips SET captured_at = unixepoch() - 172800", [])
+            .unwrap();
+    }
+    {
+        let mut store = Store::open(&path).unwrap();
+        assert_eq!(store.apply_limits(age).unwrap(), 1);
+        assert_eq!(store.list("", 0).unwrap()[0].title, "Pinned");
+        assert_eq!(store.stats().unwrap()["unpinned_bytes"], 0);
+    }
+    std::fs::remove_file(path).unwrap();
+}

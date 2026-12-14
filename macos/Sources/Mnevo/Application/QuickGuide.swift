@@ -58,7 +58,7 @@ final class HelpWindowController: NSWindowController, NSWindowDelegate {
                     "⌘,"),
             ], spacing: 16)
         let settingsButton = NSButton(
-            title: "Open Settings…", target: self, action: #selector(openSettings))
+            title: "Open Settings", target: self, action: #selector(openSettings))
         settingsButton.bezelStyle = .rounded
         settingsButton.identifier = NSUserInterfaceItemIdentifier("guideOpenSettings")
         settingsButton.setContentHuggingPriority(.required, for: .horizontal)

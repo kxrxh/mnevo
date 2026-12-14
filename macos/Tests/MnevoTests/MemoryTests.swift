@@ -129,7 +129,7 @@ final class MemoryTests: AppKitTestCase {
         let controller = AppDelegate()
         controller.storage = try Storage(path: ":memory:")
         controller.settings.openShortcut = nil
-        controller.settings.historyLimit = 25
+        controller.settings.historyLimits.items = 25
         controller.settings.fontSize = 17
         controller.setupWindow()
         defer {
@@ -175,8 +175,7 @@ final class MemoryTests: AppKitTestCase {
         controller.settingsWindow?.close()
         controller.openSettings(nil)
         controller.settingsWindow?.selectStorageTab()
-        guard let busy = controller.settingsWindow?.window?.contentView,
-            findLimit(in: busy)?.isEnabled == false
+        guard controller.settingsWindow?.itemLimit.popup.isEnabled == false
         else {
             throw MnevoError(
                 message: "Reopened Settings enabled storage controls during pending maintenance")

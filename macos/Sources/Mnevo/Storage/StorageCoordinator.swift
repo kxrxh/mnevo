@@ -34,10 +34,11 @@ extension AppDelegate {
 
     // MARK: - Retention and usage
 
-    func configureHistoryLimit(_ limit: Int) {
+    func configureHistoryLimits(_ limit: HistoryLimits) {
+        scheduleExpiry(limit.days)
         guard let storage else { return }
         storageQueue.async { [weak self] in
-            let result = Result { try storage.restoreHistoryLimit(limit) }
+            let result = Result { try storage.restoreHistoryLimits(limit) }
             DispatchQueue.main.async {
                 guard let self else { return }
                 switch result {
@@ -45,6 +46,44 @@ extension AppDelegate {
                 case .failure(let error): self.retentionIssue = error.localizedDescription
                 }
                 self.updateHistoryStatus()
+            }
+        }
+    }
+
+    private func scheduleExpiry(_ days: Int) {
+        expiryTimer?.invalidate()
+        expiryTimer = nil
+        guard days > 0 && !preview else { return }
+        expiryTimer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
+            self?.expireHistory()
+        }
+        expiryTimer?.tolerance = 60
+    }
+
+    func expireHistory() {
+        guard !shuttingDown, !storageOperationPending, !restoring, snippetEditor == nil,
+            let storage
+        else { return }
+        storageQueue.async { [weak self] in
+            let result = Result { try storage.expireHistory() }
+            DispatchQueue.main.async {
+                guard let self, !self.shuttingDown else { return }
+                switch result {
+                case .failure(let error):
+                    self.retentionIssue = error.localizedDescription
+                    self.updateHistoryStatus()
+                case .success(let count):
+                    guard count > 0 else { return }
+                    self.images.removeAllObjects()
+                    self.refreshStorageUsage()
+                    if self.snippetEditor != nil {
+                        self.refreshAfterEditing = true
+                    } else if self.panel?.isVisible == true {
+                        self.reload(immediate: true)
+                    } else {
+                        self.renderedQuery = nil
+                    }
+                }
             }
         }
     }
@@ -89,54 +128,56 @@ extension AppDelegate {
 
     // MARK: - Applying a history limit
 
-    func applyHistoryLimit(_ limit: Int) {
-        guard (0...1_000_000).contains(limit), beginStorageWork("Checking history limit…") else {
+    func applyHistoryLimits(_ limit: HistoryLimits) {
+        guard limit.isValid, beginStorageWork("Checking history limits…") else {
             return
         }
         storageQueue.async { [self] in
-            let plan = Result { try storage.removalsForLimit(limit) }
+            let plan = Result { try storage.removalsForLimits(limit) }
             DispatchQueue.main.async { [self] in
                 switch plan {
                 case .failure(let error): finishStorageWork(error: error)
                 case .success(let count):
-                    guard confirmHistoryLimit(limit, removalCount: count) else {
+                    guard confirmHistoryLimits(removalCount: count) else {
                         finishStorageWork()
                         return
                     }
-                    saveHistoryLimit(limit)
+                    saveHistoryLimits(limit)
                 }
             }
         }
     }
 
-    private func confirmHistoryLimit(_ limit: Int, removalCount: Int64) -> Bool {
+    private func confirmHistoryLimits(removalCount: Int64) -> Bool {
         guard removalCount > 0 else { return true }
 
         let alert = NSAlert()
-        alert.messageText = "Limit history to \(limit) unpinned items?"
+        alert.messageText =
+            removalCount == 1 ? "Remove 1 history item?" : "Remove \(removalCount) history items?"
         alert.informativeText =
-            "This will remove older unpinned items (currently \(removalCount) over the limit). Pinned items are kept and do not count toward this limit. Removed items cannot be restored."
-        alert.addButton(withTitle: "Apply Limit")
+            "These items exceed the new limits. Pinned items are kept. Removed items cannot be restored."
+        alert.addButton(withTitle: "Apply Limits")
         alert.addButton(withTitle: "Cancel")
         return alert.runModal() == .alertFirstButtonReturn
     }
 
-    private func saveHistoryLimit(_ limit: Int) {
-        settingsWindow?.setStorageBusy(true, message: "Applying history limit…")
+    private func saveHistoryLimits(_ limit: HistoryLimits) {
+        settingsWindow?.setStorageBusy(true, message: "Applying history limits…")
         storageQueue.async { [self] in
-            let result = Result { try storage.setHistoryLimit(limit) }
+            let result = Result { try storage.setHistoryLimits(limit) }
             DispatchQueue.main.async { [self] in
                 switch result {
                 case .failure(let error): finishStorageWork(error: error)
                 case .success:
                     retentionIssue = nil
-                    settings.historyLimit = limit
+                    settings.historyLimits = limit
+                    scheduleExpiry(limit.days)
                     settingsStore?.save(settings)
                     settingsWindow?.update(settings)
                     images.removeAllObjects()
                     cursor = nil
                     reload()
-                    finishStorageWork(message: "History limit saved.")
+                    finishStorageWork(message: "History limits saved.")
                 }
             }
         }

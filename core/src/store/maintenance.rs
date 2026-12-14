@@ -3,7 +3,64 @@
 use super::{sql, Store};
 use crate::{Error, Result};
 
+#[derive(Clone, Copy, Default, serde::Deserialize)]
+pub(crate) struct Limits {
+    pub items: i64,
+    pub bytes: i64,
+    pub days: i64,
+}
+
+impl Limits {
+    pub fn validate(self) -> Result<()> {
+        if self.items < 0 || self.bytes < 0 || !(0..=1_000_000).contains(&self.days) {
+            return Err(Error::InvalidInput("invalid history limits"));
+        }
+        Ok(())
+    }
+
+    /// The caller owns the transaction, including capture and unpin changes.
+    pub fn enforce(self, db: &rusqlite::Connection) -> Result<usize> {
+        self.validate()?;
+        let mut removed = 0;
+        if self.days > 0 {
+            removed += sql::EXPIRED.execute(db, [self.days])?;
+        }
+        if self.bytes > 0 {
+            removed += sql::OVERSIZED.execute(db, [self.bytes])?;
+        }
+        if self.items > 0 {
+            removed += sql::PRUNE.execute(db, [self.items - 1])?;
+        }
+        if self.bytes > 0 {
+            let used: i64 = sql::USAGE.one(db, [], |row| row.get(0))?;
+            if used > self.bytes {
+                removed += sql::PRUNE_BYTES.execute(db, [used - self.bytes])?;
+            }
+        }
+        Ok(removed)
+    }
+}
+
 impl Store {
+    pub(crate) fn plan_limits(&self, limits: Limits) -> Result<i64> {
+        self.require_finished_capture()?;
+        limits.validate()?;
+        if limits.bytes == 0 && limits.days == 0 {
+            return self.prune_plan(limits.items);
+        }
+        sql::PLAN_LIMITS.one(&self.db, [limits.items, limits.bytes, limits.days], |row| {
+            row.get(0)
+        })
+    }
+
+    pub(crate) fn apply_limits(&mut self, limits: Limits) -> Result<usize> {
+        self.require_finished_capture()?;
+        let tx = self.db.transaction()?;
+        let count = limits.enforce(&tx)?;
+        tx.commit()?;
+        Ok(count)
+    }
+
     // Entry removal
 
     pub fn delete(&mut self, id: i64) -> Result<()> {
@@ -35,6 +92,7 @@ impl Store {
             "count": entry_count,
             "raw_bytes": raw_bytes,
             "stored_bytes": stored_bytes,
+            "unpinned_bytes": sql::USAGE.one(&self.db, [], |row| row.get::<_, i64>(0))?,
         }))
     }
 

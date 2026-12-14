@@ -10,7 +10,7 @@ Press **⌘⇧V** to open clipboard history at your pointer. Type to search, pre
 
 Open the DMG and drag **Mnevo** into **Applications**. The app is ad-hoc signed and hasn’t been notarized. On first launch, macOS may ask you to approve it in **System Settings → Privacy & Security**.
 
-For updates, choose **More → Check for Updates…**. Mnevo downloads and verifies the new version directly from GitHub.
+For updates, choose **More → Help & Updates → Check for Updates**. Mnevo downloads and verifies the new version directly from GitHub.
 
 ## Using history
 
@@ -23,6 +23,8 @@ For updates, choose **More → Check for Updates…**. Mnevo downloads and verif
 
 Mnevo saves text, images and file references in an **unencrypted database on your Mac**. File entries point to the original files.
 
-Set a history limit in **Settings → Storage**. Pinned items don’t count toward the limit and survive **Clear History**.
+In **Settings → Storage**, choose how long to keep history, how many items to save, or how much space they can use. Combine any of the three. Mnevo removes the oldest unpinned items first. Pins are exempt and survive **Clear History**.
+
+The size limit counts stored clips, thumbnails and previews. The database also uses space for search and may keep freed space for reuse. Choose **Free Up Space** to reclaim it.
 
 [Build and test Mnevo](docs/BUILDING.md) · [MIT license](LICENSE)

@@ -9,7 +9,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     var onWindowBecameKey: (() -> Void)?
     var onClose: (() -> Void)?
     var onRefreshStorage: (() -> Void)?
-    var onApplyHistoryLimit: ((Int) -> Void)?
+    var onApplyHistoryLimits: ((HistoryLimits) -> Void)?
     var onCompactStorage: (() -> Void)?
     var onClearStorage: (() -> Void)?
     var onRevealStorage: (() -> Void)?
@@ -47,10 +47,19 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     var storageControls: [NSControl] = []
     var storageValues: [String: NSTextField] = [:]
-    let historyLimitField = NSTextField()
+    let itemLimit = HistoryLimitPicker(
+        title: "Maximum items", symbol: "square.stack", id: "historyLimit", unit: "items",
+        choices: [100, 500, 1000, 5000, 10000])
+    let sizeLimit = HistoryLimitPicker(
+        title: "Maximum size", symbol: "internaldrive", id: "historyMegabytes", unit: "MB",
+        choices: [100, 250, 500, 1000, 2000, 5000])
+    let ageLimit = HistoryLimitPicker(
+        title: "Keep history for", symbol: "clock", id: "historyDays", unit: "days",
+        choices: [1, 7, 14, 30, 90, 365])
+    let storageDetails = NSStackView()
     let storageStatus = NSTextField(wrappingLabelWithString: "")
     var storageBusy = false
-    var displayedHistoryLimit: Int?
+    var displayedHistoryLimit: HistoryLimits?
 
     private var displayObserver: NSObjectProtocol?
 
@@ -260,7 +269,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         let alert = NSAlert()
         alert.messageText = "Reset all settings?"
         alert.informativeText = """
-            Shortcuts, appearance, startup preferences and the history limit will return to defaults.
+            Shortcuts, appearance, startup preferences and history limits will return to defaults.
 
             Saved history and Launch at login are unchanged.
             """

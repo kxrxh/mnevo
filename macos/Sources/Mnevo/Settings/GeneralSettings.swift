@@ -57,7 +57,7 @@ extension SettingsWindowController {
         loginStatus = loginStatusLabel
 
         let loginItemsSettingsButton = NSButton(
-            title: "Open Login Items Settings…", target: self,
+            title: "Open Login Items Settings", target: self,
             action: #selector(openLoginItemsSettings))
         loginItemsSettingsButton.bezelStyle = .rounded
         loginItemsSettingsButton.identifier = NSUserInterfaceItemIdentifier("loginItemsSettings")
