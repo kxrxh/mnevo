@@ -3,7 +3,7 @@ import AppKit
 final class UpdateWindowController: NSWindowController, NSWindowDelegate {
     enum State {
         case checking, current, installing, restarting
-        case available(MnevoRelease, homebrew: Bool)
+        case available(MnevoRelease)
         case ready(UpdateVersion)
         case failed(String)
     }
@@ -129,12 +129,12 @@ final class UpdateWindowController: NSWindowController, NSWindowDelegate {
                 return
             }
             switch result {
-            case .success(let (latest, managed)):
+            case .success(let latest):
                 release = latest
                 render(
                     latest.version.compare(updater.running.number, options: .numeric)
                         == .orderedDescending
-                        ? .available(latest, homebrew: managed) : .current)
+                        ? .available(latest) : .current)
             case .failure(let error): render(.failed(error.localizedDescription))
             }
         }
@@ -153,14 +153,12 @@ final class UpdateWindowController: NSWindowController, NSWindowDelegate {
             heading.stringValue = "Mnevo is up to date"
             message.stringValue = "You’re running the latest version."
             primaryButton.title = "Check Again"
-        case .available(let latest, let homebrew):
+        case .available(let latest):
             release = latest
             heading.stringValue = "Mnevo \(latest.version) is available"
             message.stringValue =
-                homebrew
-                ? "Download and install the update, then restart when you’re ready."
-                : "Download the update and replace Mnevo in Applications. Return here to restart."
-            primaryButton.title = homebrew ? "Update Mnevo" : "Download Update"
+                "Download and install the update directly from GitHub, then restart when you’re ready."
+            primaryButton.title = "Update Mnevo"
             later.title = "Not Now"
         case .installing:
             heading.stringValue = "Installing Mnevo…"
@@ -189,15 +187,7 @@ final class UpdateWindowController: NSWindowController, NSWindowDelegate {
     @objc private func performAction() {
         switch state {
         case .current, .failed: check()
-        case .available(let latest, let homebrew):
-            guard homebrew else {
-                NSWorkspace.shared.open(
-                    URL(
-                        string:
-                            "https://github.com/kxrxh/mnevo/releases/download/v\(latest.version)/Mnevo-\(latest.version)-arm64-local.dmg"
-                    )!)
-                return
-            }
+        case .available(let latest):
             render(.installing)
             updater.install(latest) { [weak self] result in
                 guard let self else { return }
@@ -216,7 +206,7 @@ final class UpdateWindowController: NSWindowController, NSWindowDelegate {
 
     @objc private func openReleaseNotes() {
         NSWorkspace.shared.open(
-            release?.pageURL ?? URL(string: "https://github.com/kxrxh/mnevo/releases/latest")!)
+            release?.pageURL ?? MnevoRelease.latestURL)
     }
 
     @objc private func closeWindow() { close() }

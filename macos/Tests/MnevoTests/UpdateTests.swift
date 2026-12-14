@@ -13,19 +13,37 @@ final class UpdateTests: XCTestCase {
             UpdateVersion(number: "0.3.2", build: 5))
     }
 
-    func testReleaseParsingOnlyAcceptsStableVersionTags() throws {
-        let release = try MnevoRelease.decode(
-            Data(#"{"tag_name":"v0.3.3","draft":false,"prerelease":false,"body":"Changes"}"#.utf8))
-        XCTAssertEqual(release.version, "0.3.3")
+    func testReleaseRedirectSelectsTheTaggedGitHubInstaller() throws {
+        let page = "https://github.com/kxrxh/mnevo/releases/tag/v0.3.6"
+        let release = try MnevoRelease.decode(XCTUnwrap(URL(string: page)))
+        XCTAssertEqual(release.version, "0.3.6")
+        XCTAssertEqual(release.pageURL.absoluteString, page)
         XCTAssertEqual(
-            release.pageURL.absoluteString, "https://github.com/kxrxh/mnevo/releases/tag/v0.3.3")
-        for json in [
-            #"{"tag_name":"v0.3.3-rc1","draft":false,"prerelease":false}"#,
-            #"{"tag_name":"v0.3.3","draft":true,"prerelease":false}"#,
-            #"{"tag_name":"v0.3.3","draft":false,"prerelease":true}"#,
+            release.downloadURL.absoluteString,
+            "https://github.com/kxrxh/mnevo/releases/download/v0.3.6/Mnevo-0.3.6-arm64-local.dmg")
+        for invalid in [
+            page + "-rc1", page + "/extra", page + "?draft=true",
+            page.replacingOccurrences(of: "kxrxh", with: "someone"),
+            page.replacingOccurrences(of: "github.com", with: "example.com"),
+            MnevoRelease.latestURL.absoluteString,
         ] {
-            XCTAssertThrowsError(try MnevoRelease.decode(Data(json.utf8)))
+            let url = try XCTUnwrap(URL(string: invalid))
+            XCTAssertThrowsError(try MnevoRelease.decode(url))
         }
+    }
+
+    func testInstallerRequiresMatchingBytesAndReleaseFilename() throws {
+        let image = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: image) }
+        try Data("abc".utf8).write(to: image)
+        let release = MnevoRelease(version: "0.3.6")
+        let checksum = Data(
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  Mnevo-0.3.6-arm64-local.dmg\n"
+                .utf8)
+        try release.verify(image, checksum: checksum)
+        XCTAssertThrowsError(try MnevoRelease(version: "0.3.5").verify(image, checksum: checksum))
+        try Data("abd".utf8).write(to: image)
+        XCTAssertThrowsError(try release.verify(image, checksum: checksum))
     }
 
     func testInstalledUpdateReadsReplacedBundleMetadata() throws {
@@ -65,45 +83,52 @@ final class UpdateTests: XCTestCase {
         }
     }
 
-    func testHomebrewTimeoutStopsProcessAndAllowsRetry() throws {
-        for capture in [false, true] {
-            let slow = Process()
-            slow.executableURL = URL(fileURLWithPath: "/bin/sleep")
-            slow.arguments = ["30"]
-            defer { if slow.isRunning { slow.terminate() } }
-            XCTAssertThrowsError(try AppUpdater.run(slow, captureOutput: capture, timeout: 0.1)) {
-                error in
-                XCTAssertTrue(error.localizedDescription.contains("timed out"))
-            }
-            XCTAssertFalse(slow.isRunning)
+    func testInstallerRejectsMismatchedOrChangedAppsAndSwapsOnce() throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? files.removeItem(at: root) }
+        func makeApp(_ name: String, _ version: String) throws -> URL {
+            let url = root.appendingPathComponent(name + ".app")
+            let contents = url.appendingPathComponent("Contents")
+            let bin = contents.appendingPathComponent("MacOS")
+            try files.createDirectory(at: bin, withIntermediateDirectories: true)
+            try files.copyItem(
+                at: URL(fileURLWithPath: "/bin/echo"),
+                to: bin.appendingPathComponent("Mnevo"))
+            let plist = try PropertyListSerialization.data(
+                fromPropertyList: [
+                    "CFBundleIdentifier": "dev.kxrxh.mnevo", "CFBundleExecutable": "Mnevo",
+                    "CFBundlePackageType": "APPL", "CFBundleShortVersionString": version,
+                    "CFBundleVersion": "1",
+                ], format: .xml, options: 0)
+            try plist.write(to: contents.appendingPathComponent("Info.plist"))
+            return url
         }
-        let next = Process()
-        next.executableURL = URL(fileURLWithPath: "/bin/echo")
-        next.arguments = ["ok"]
-        XCTAssertEqual(try AppUpdater.run(next, captureOutput: true, timeout: 3), Data("ok\n".utf8))
+        let current = try makeApp("Original", "0.3.5")
+        let candidate = try makeApp("New", "0.3.6")
+        let running = UpdateVersion(number: "0.3.5", build: 1)
+        let updater = AppUpdater(bundleURL: current, running: running)
+        let release = MnevoRelease(version: "0.3.6")
+        XCTAssertThrowsError(try updater.replaceApp(with: candidate, release: release))
+        XCTAssertEqual(AppUpdater.version(at: current), running)
+        try AppUpdater.run("/usr/bin/codesign", ["--force", "--sign", "-", candidate.path])
+        XCTAssertThrowsError(
+            try updater.replaceApp(with: candidate, release: MnevoRelease(version: "0.3.7")))
+        let stale = AppUpdater(
+            bundleURL: current, running: UpdateVersion(number: "0.3.4", build: 1))
+        XCTAssertThrowsError(try stale.replaceApp(with: candidate, release: release))
+        XCTAssertEqual(AppUpdater.version(at: current), running)
+        let installed = try updater.replaceApp(with: candidate, release: release)
+        XCTAssertEqual(installed.number, release.version)
+        XCTAssertEqual(updater.installedUpdate(), installed)
+        XCTAssertEqual(AppUpdater.version(at: candidate), running)
     }
 
-    func testUpdaterDrainsOutputAcrossMultipleReadsBeforeReturning() throws {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/echo")
-        let output = String(repeating: "mnevo", count: 20_000) + " end"
-        process.arguments = [output]
-        XCTAssertEqual(
-            try AppUpdater.run(process, captureOutput: true, timeout: 5), Data((output + "\n").utf8)
-        )
-    }
-
-    func testHomebrewMetadataMustReferToTheRunningApplication() throws {
-        let data = Data(
-            #"{"casks":[{"version":"0.3.3","installed":"0.3.2","artifacts":[{"app":["Mnevo.app"],"target":"/Applications/Mnevo.app"}]}]}"#
-                .utf8)
-        XCTAssertEqual(
-            try AppUpdater.homebrewVersion(
-                data, bundleURL: URL(fileURLWithPath: "/Applications/Mnevo.app")),
-            "0.3.3")
-        XCTAssertNil(
-            try AppUpdater.homebrewVersion(
-                data, bundleURL: URL(fileURLWithPath: "/Volumes/Mnevo/Mnevo.app")))
+    func testInstallerTimeoutAllowsRetry() throws {
+        XCTAssertThrowsError(try AppUpdater.run("/bin/sleep", ["30"], timeout: 0.1)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("timed out"))
+        }
+        try AppUpdater.run("/usr/bin/true", [])
     }
 
     func testRelaunchWaitsForPreviousProcessAndRejectsInvalidPID() throws {

@@ -22,12 +22,12 @@ final class UpdateWindowTests: AppKitTestCase {
         let controller = UpdateWindowController(updater: updater) {}
         defer { controller.close() }
         let states: [(String, UpdateWindowController.State)] = [
-            ("available", .available(MnevoRelease(version: "0.3.3"), homebrew: true)),
+            ("available", .available(MnevoRelease(version: "0.3.3"))),
             ("restart", .ready(UpdateVersion(number: "0.3.3", build: 6))),
             (
                 "error",
                 .failed(
-                    "Homebrew couldn’t finish the update. Run brew update in Terminal for details, then try again."
+                    "Couldn’t download the installer from GitHub. Try again later."
                 )
             ),
             ("installing", .installing),
@@ -67,13 +67,15 @@ final class UpdateWindowTests: AppKitTestCase {
         for (state, title, enabled) in [
             (UpdateWindowController.State.checking, "Checking…", false),
             (.current, "Check Again", true),
-            (.available(MnevoRelease(version: "0.3.3"), homebrew: true), "Update Mnevo", true),
-            (.available(MnevoRelease(version: "0.3.3"), homebrew: false), "Download Update", true),
+            (.available(MnevoRelease(version: "0.3.3")), "Update Mnevo", true),
             (.installing, "Installing…", false),
             (.failed("No internet connection. Try again when you’re online."), "Try Again", true),
             (.ready(UpdateVersion(number: "0.3.3", build: 6)), "Restart Mnevo", true),
         ] {
             controller.render(state)
+            if case .available = state {
+                XCTAssertTrue(controller.message.stringValue.contains("GitHub"))
+            }
             XCTAssertEqual(controller.primaryButton.title, title)
             XCTAssertEqual(controller.primaryButton.isEnabled, enabled)
             let content = try XCTUnwrap(controller.window?.contentView)

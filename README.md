@@ -18,19 +18,15 @@ Hold still over an item for a preview, or press **Space** when search is empty. 
 
 Right-click an item to pin it or give it a name. Naming also pins it. Pinned items survive history cleanup; you can still delete them individually.
 
-Choose **Check for Updates…** from More or the menu-bar menu. Homebrew installations can update in this window; **Restart Mnevo** switches to the installed update while keeping your history and preferences. DMG installations get a download link and the same restart action after replacing the app.
+Choose **Check for Updates…** from More or the menu-bar menu. **Update Mnevo** downloads and verifies the installer directly from GitHub. Choose **Restart Mnevo** when you’re ready. Your history and preferences stay in place.
 
 <img src="docs/images/settings.png" width="520" alt="Appearance settings with a live preview">
 
 ## Install
 
-Mnevo needs **Apple Silicon and macOS 13 or later**. Install it with Homebrew:
+Mnevo needs **Apple Silicon and macOS 13 or later**. Download the DMG from [Releases](https://github.com/kxrxh/mnevo/releases/latest) and drag **Mnevo** into **Applications**. Open it from there. You can enable **Launch at login** in Settings.
 
-```sh
-brew install --cask kxrxh/tap/mnevo
-```
-
-Or download the DMG from [Releases](https://github.com/kxrxh/mnevo/releases/latest) and drag **Mnevo** into **Applications**. Open it from there. You can enable **Launch at login** in Settings.
+If you’re upgrading from 0.3.4 or 0.3.5, quit Mnevo and replace the app using the DMG once. Version 0.3.6 and later update directly from GitHub.
 
 Mnevo is ad-hoc signed and not notarized. On first launch, macOS may require approval in **System Settings > Privacy & Security**.
 

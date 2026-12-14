@@ -62,7 +62,7 @@ To follow one clipboard item through the code:
 
 After startup, storage work runs on `storageQueue`; AppKit updates return to the main queue. Rust owns the buffers returned through the C bridge, and Swift releases them with the matching `ck_*_free` function.
 
-Update checks run only when requested, using GitHub’s latest-release endpoint. Homebrew updates run separately from storage and capture work. A restart helper waits for the old PID to exit, so the existing shutdown path finishes queued saves and closes storage before Launch Services opens the new app.
+Update checks run only when requested. A HEAD request follows GitHub’s latest-release redirect to a stable version tag. The installer downloads that tag’s Apple Silicon DMG and its SHA-256 file, verifies the checksum and filename, then mounts the image read-only. It checks the staged app’s identity, version, architecture and signature before atomically exchanging it with the running bundle. Keep the published asset names and checksum format compatible with [UpdateInstaller.swift](../macos/Sources/Mnevo/Application/UpdateInstaller.swift). A restart helper waits for the old PID to exit so queued saves finish and storage closes before the updated app opens.
 
 Clipboard acquisition and preview generation run on a separate serial `captureQueue`, using an independent native pasteboard reference. Pausing or clearing history invalidates pending reads and cancels queued saves. A save already executing can finish. Transient errors allow two retries while the pasteboard and recording state stay unchanged. Capture and retention cleanup commit in the same transaction.
 
