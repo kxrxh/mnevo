@@ -23,7 +23,6 @@ extension AppDelegate: NSMenuItemValidation, NSMenuDelegate {
         addAction(optionsMenu, "Older Items", #selector(olderPage(_:)))
         addSnippetActions(to: optionsMenu)
         addAction(optionsMenu, "Delete Selected", #selector(deleteSelected(_:)))
-        addAction(optionsMenu, "Preview Selected", #selector(previewSelected(_:)))
         optionsMenu.addItem(.separator())
         addAction(optionsMenu, "Pause Recording", #selector(toggleRecording(_:)))
         addAction(optionsMenu, "Storage Info", #selector(storageInfo(_:)))
@@ -76,7 +75,7 @@ extension AppDelegate: NSMenuItemValidation, NSMenuDelegate {
         let entry = entryForAction(nil)
         let selectionActions: Set<Selector> = [
             #selector(togglePinSelected(_:)), #selector(renameSelected(_:)),
-            #selector(deleteSelected(_:)), #selector(previewSelected(_:)),
+            #selector(deleteSelected(_:)),
         ]
         for item in menu.items {
             guard let action = item.action, selectionActions.contains(action) else { continue }
@@ -107,9 +106,7 @@ extension AppDelegate: NSMenuItemValidation, NSMenuDelegate {
         if menuItem.action == #selector(clearHistory(_:)) {
             return !storageOperationPending && !restoring && !knownEmptyHistory
         }
-        if menuItem.action == #selector(deleteSelected(_:))
-            || menuItem.action == #selector(previewSelected(_:))
-        {
+        if menuItem.action == #selector(deleteSelected(_:)) {
             return entryForAction(menuItem) != nil
         }
         if menuItem.action == #selector(olderPage(_:)) {

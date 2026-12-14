@@ -13,7 +13,6 @@ struct AppSettings: Codable, Equatable {
 
     var openShortcut: KeyboardShortcut? = KeyboardShortcut(
         keyCode: 9, modifiers: NSEvent.ModifierFlags([.command, .shift]).rawValue)
-    var previewShortcut: KeyboardShortcut? = KeyboardShortcut(keyCode: 49, modifiers: 0)
     var deleteShortcut: KeyboardShortcut? = KeyboardShortcut(keyCode: 51, modifiers: 0)
 
     var theme: AppTheme = .dark
@@ -35,7 +34,7 @@ struct AppSettings: Codable, Equatable {
     // MARK: - Persistence
 
     private enum CodingKeys: String, CodingKey {
-        case showMenuBarIcon, openHistoryOnLaunch, historyLimit, openShortcut, previewShortcut,
+        case showMenuBarIcon, openHistoryOnLaunch, historyLimit, openShortcut,
             deleteShortcut, theme, surface, useCustomBackground, backgroundHex, accentHex, opacity,
             cornerRadius, popupWidth, fontSize, showThumbnails, hoverPreview, hoverDelay
     }
@@ -57,7 +56,6 @@ struct AppSettings: Codable, Equatable {
         openHistoryOnLaunch = field(.openHistoryOnLaunch, openHistoryOnLaunch)
         historyLimit = field(.historyLimit, historyLimit)
         openShortcut = shortcut(.openShortcut, openShortcut)
-        previewShortcut = shortcut(.previewShortcut, previewShortcut)
         deleteShortcut = shortcut(.deleteShortcut, deleteShortcut)
         theme = field(.theme, theme)
         surface = field(.surface, surface)
@@ -79,7 +77,6 @@ struct AppSettings: Codable, Equatable {
         try fields.encode(openHistoryOnLaunch, forKey: .openHistoryOnLaunch)
         try fields.encode(historyLimit, forKey: .historyLimit)
         try fields.encode(openShortcut, forKey: .openShortcut)
-        try fields.encode(previewShortcut, forKey: .previewShortcut)
         try fields.encode(deleteShortcut, forKey: .deleteShortcut)
         try fields.encode(theme, forKey: .theme)
         try fields.encode(surface, forKey: .surface)
@@ -109,7 +106,6 @@ struct AppSettings: Codable, Equatable {
         }
 
         result.openShortcut = openShortcut?.normalized
-        result.previewShortcut = previewShortcut?.normalized
         result.deleteShortcut = deleteShortcut?.normalized
         result.historyLimit = min(1_000_000, max(0, historyLimit))
         result.opacity = clamped(opacity, 0.65...1, fallback: 1)
@@ -124,7 +120,7 @@ struct AppSettings: Codable, Equatable {
 
     func validationError() -> String? {
         let shortcuts = [
-            ("Open history", openShortcut), ("Preview", previewShortcut),
+            ("Open history", openShortcut),
             ("Delete", deleteShortcut),
         ]
         var seen: [KeyboardShortcut] = []

@@ -4,7 +4,6 @@ final class HistoryTable: NSTableView {
     var shortcutHandler: ((NSEvent) -> Bool)?
     var copySelection: (() -> Void)?
     var deleteSelection: (() -> Void)?
-    var previewSelection: (() -> Void)?
     var hover: ((Int?) -> Void)?
     var didScroll: (() -> Void)?
     var rowMenu: ((Int) -> NSMenu?)?
@@ -51,8 +50,6 @@ final class HistoryTable: NSTableView {
 
         if event.keyCode == 36 {
             copySelection?()
-        } else if event.keyCode == 124 {
-            previewSelection?()
         } else if event.keyCode == 53 {
             window?.orderOut(nil)
         } else {

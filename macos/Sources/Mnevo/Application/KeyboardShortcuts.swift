@@ -61,9 +61,10 @@ extension AppDelegate {
     // MARK: - History-window shortcuts
 
     func handleLocalShortcut(_ event: NSEvent) -> Bool {
-        guard snippetEditor == nil, panel?.attachedSheet == nil else { return false }
-        let editor = panel?.firstResponder as? NSTextView
-        let editingSearch = editor?.isFieldEditor == true
+        guard snippetEditor == nil, panel?.attachedSheet == nil,
+            settings.deleteShortcut?.matches(event) == true
+        else { return false }
+        let editingSearch = (panel?.firstResponder as? NSTextView)?.isFieldEditor == true
         let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
         let functionKeys: Set<UInt16> = [
             122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79, 80,
@@ -75,19 +76,8 @@ extension AppDelegate {
         let textInput =
             !flags.contains(.command) && !functionKeys.contains(event.keyCode)
             && (flags.contains(.option) || (!flags.contains(.control) || event.keyCode != 49))
-        let protectsSearch = editingSearch && (nativeEdit || textInput)
-        let emptySearchSpace =
-            editingSearch && event.keyCode == 49 && flags.isEmpty
-            && editor?.string.isEmpty == true && editor?.hasMarkedText() == false
-        if settings.previewShortcut?.matches(event) == true && (!protectsSearch || emptySearchSpace)
-        {
-            previewSelected(nil)
-            return true
-        }
-        if settings.deleteShortcut?.matches(event) == true && !protectsSearch {
-            if resultsReady { deleteSelected(nil) }
-            return true
-        }
-        return false
+        if editingSearch && (nativeEdit || textInput) { return false }
+        if resultsReady { deleteSelected(nil) }
+        return true
     }
 }

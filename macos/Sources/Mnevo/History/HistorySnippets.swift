@@ -74,14 +74,10 @@ extension AppDelegate {
         guard let entry = entryForAction(nil) else { return menu }
         addSnippetActions(to: menu, entry: entry)
         menu.addItem(.separator())
-        for (title, action) in [
-            ("Preview", #selector(previewSelected(_:))),
-            ("Delete", #selector(deleteSelected(_:))),
-        ] {
-            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
-            item.target = self
-            item.representedObject = entry
-        }
+        let delete = menu.addItem(
+            withTitle: "Delete", action: #selector(deleteSelected(_:)), keyEquivalent: "")
+        delete.target = self
+        delete.representedObject = entry
         return menu
     }
 

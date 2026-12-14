@@ -24,9 +24,6 @@ extension SettingsWindowController {
         case "open":
             recorder.toolTip =
                 "Open history, choose an item to copy, then paste with ⌘V. Click to change this shortcut."
-        case "preview":
-            recorder.toolTip =
-                "Select a history row, then use this shortcut to preview. Click to change it."
         default:
             recorder.toolTip = "Delete the selected history item. Click to change this shortcut."
         }
@@ -104,7 +101,6 @@ extension SettingsWindowController {
                         "Click a shortcut, then press new keys. Escape cancels.", secondary: true),
                     shortcutRow("Open history", key: "open", value: settings.openShortcut),
                     issueRow,
-                    shortcutRow("Preview", key: "preview", value: settings.previewShortcut),
                     shortcutRow("Delete", key: "delete", value: settings.deleteShortcut),
                 ]),
                 separator(),
@@ -123,7 +119,6 @@ extension SettingsWindowController {
         var candidate = settings
         switch key {
         case "open": candidate.openShortcut = value
-        case "preview": candidate.previewShortcut = value
         case "delete": candidate.deleteShortcut = value
         default: return
         }
@@ -140,12 +135,10 @@ extension SettingsWindowController {
 
     func refreshGeneralControls() {
         recorders["open"]?.shortcut = settings.openShortcut
-        recorders["preview"]?.shortcut = settings.previewShortcut
         recorders["delete"]?.shortcut = settings.deleteShortcut
 
         let shortcuts = [
             ("open", settings.openShortcut),
-            ("preview", settings.previewShortcut),
             ("delete", settings.deleteShortcut),
         ]
         for (key, value) in shortcuts {

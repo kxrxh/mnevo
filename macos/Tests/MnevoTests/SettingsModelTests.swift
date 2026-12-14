@@ -4,6 +4,19 @@ import XCTest
 @testable import Mnevo
 
 final class SettingsModelTests: AppKitTestCase {
+    func testLegacyPreviewShortcutIsIgnoredWithoutChangingHoverPreferences() throws {
+        let data = Data(
+            #"{"previewShortcut":{"keyCode":49,"modifiers":0},"hoverPreview":false,"hoverDelay":4,"deleteShortcut":null}"#
+                .utf8)
+        let settings = try JSONDecoder().decode(AppSettings.self, from: data)
+        XCTAssertFalse(settings.hoverPreview)
+        XCTAssertEqual(settings.hoverDelay, 4)
+        XCTAssertNil(settings.deleteShortcut)
+        let saved =
+            try JSONSerialization.jsonObject(with: JSONEncoder().encode(settings)) as? [String: Any]
+        XCTAssertNil(saved?["previewShortcut"])
+    }
+
     func testPersistenceRecoveryBoundsAndShortcutValidation() throws {
         let suite = "mnevo.settings.tests.\(UUID().uuidString)"
         guard let defaults = UserDefaults(suiteName: suite) else {
@@ -13,7 +26,7 @@ final class SettingsModelTests: AppKitTestCase {
         var chosen = AppSettings()
         chosen.openShortcut = KeyboardShortcut(
             keyCode: 0, modifiers: NSEvent.ModifierFlags([.command, .option]).rawValue)
-        chosen.previewShortcut = nil
+        chosen.deleteShortcut = nil
         chosen.theme = .light
         chosen.surface = .frosted
         chosen.accentHex = "#ABCDEF"
@@ -92,7 +105,7 @@ final class SettingsModelTests: AppKitTestCase {
             "Color input must be validated and normalized")
 
         var shortcuts = AppSettings()
-        shortcuts.previewShortcut = shortcuts.deleteShortcut
+        shortcuts.deleteShortcut = shortcuts.openShortcut
         try require(
             shortcuts.validationError() != nil, "Duplicate shortcut actions must be rejected")
         shortcuts = AppSettings()
@@ -104,15 +117,15 @@ final class SettingsModelTests: AppKitTestCase {
             shortcuts.validationError() != nil,
             "Shift-only global typing shortcuts must be rejected")
         shortcuts = AppSettings()
-        shortcuts.previewShortcut = KeyboardShortcut(keyCode: 53, modifiers: 0)
+        shortcuts.deleteShortcut = KeyboardShortcut(keyCode: 53, modifiers: 0)
         try require(
             shortcuts.validationError() != nil, "Escape must stay available to dismiss windows")
-        shortcuts.previewShortcut = KeyboardShortcut(
+        shortcuts.deleteShortcut = KeyboardShortcut(
             keyCode: 18, modifiers: NSEvent.ModifierFlags.command.rawValue)
         try require(
             shortcuts.validationError() != nil,
             "Command-number shortcuts must remain reserved for items")
-        shortcuts.previewShortcut = KeyboardShortcut(
+        shortcuts.deleteShortcut = KeyboardShortcut(
             keyCode: 13, modifiers: NSEvent.ModifierFlags.command.rawValue)
         try require(
             shortcuts.validationError() != nil, "Command-W must stay available to close windows")

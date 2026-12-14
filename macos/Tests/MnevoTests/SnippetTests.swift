@@ -125,6 +125,7 @@ final class SnippetTests: AppKitTestCase {
         controller.table.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
         let targetID = controller.rows[1].id
         let menu = controller.selectionMenu()
+        XCTAssertNil(menu.item(withTitle: "Preview"))
         let pin = menu.items[0]
 
         controller.reload(immediate: true)
@@ -224,6 +225,7 @@ final class SnippetTests: AppKitTestCase {
         controller.reload(immediate: true)
         try require(pump(until: { controller.resultsReady }, timeout: 1), "History did not load")
         controller.table.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
+        XCTAssertNil(controller.optionsMenu.item(withTitle: "Preview Selected"))
         let targetID = controller.rows[1].id
         controller.optionsMenu.delegate?.menuWillOpen?(controller.optionsMenu)
         let pin = controller.optionsMenu.items.first {
@@ -248,13 +250,13 @@ final class SnippetTests: AppKitTestCase {
         try require(pump(until: { controller.resultsReady }, timeout: 1), "History did not reload")
         let selectionActions: Set<Selector> = [
             #selector(AppDelegate.togglePinSelected(_:)), #selector(AppDelegate.renameSelected(_:)),
-            #selector(AppDelegate.deleteSelected(_:)), #selector(AppDelegate.previewSelected(_:)),
+            #selector(AppDelegate.deleteSelected(_:)),
         ]
         let items = controller.optionsMenu.items.filter {
             $0.action.map(selectionActions.contains) == true
         }
         try require(
-            items.count == 4 && items.allSatisfy { !controller.validateMenuItem($0) },
+            items.count == 3 && items.allSatisfy { !controller.validateMenuItem($0) },
             "Opening More without a selection must not acquire a different target after a reload")
     }
 }

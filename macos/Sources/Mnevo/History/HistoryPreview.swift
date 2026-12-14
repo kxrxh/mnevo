@@ -24,10 +24,11 @@ extension AppDelegate: NSWindowDelegate {
         previewPane = nil
     }
 
-    // MARK: - Dwell and keyboard preview requests
+    // MARK: - Hover previews
 
-    func hoverRow(_ row: Int?, delay: TimeInterval? = nil, focus: Bool = false) {
-        guard snippetEditor == nil, !storageOperationPending, let row, rows.indices.contains(row)
+    func hoverRow(_ row: Int?) {
+        guard settings.hoverPreview, !restoring, snippetEditor == nil, !storageOperationPending,
+            let row, rows.indices.contains(row)
         else {
             pendingPreview?.cancel()
             hoveredID = nil
@@ -35,13 +36,7 @@ extension AppDelegate: NSWindowDelegate {
         }
 
         let entry = rows[row]
-        if shownPreviewID == entry.id {
-            if focus, let pane = previewPane {
-                pane.makeKeyAndOrderFront(nil)
-                pane.makeFirstResponder(pane.text)
-            }
-            return
-        }
+        if shownPreviewID == entry.id { return }
         previewPane?.dismiss()
         previewPane = nil
         shownPreviewID = nil
@@ -71,22 +66,11 @@ extension AppDelegate: NSWindowDelegate {
                 pane.onEscape = { [weak owner = self] in owner?.closePreview() }
                 pane.applyAppearance(self.settings)
                 pane.show(entry: entry, info: info, bytes: bytes, beside: self.panel)
-                if focus {
-                    pane.makeKeyAndOrderFront(nil)
-                    pane.makeFirstResponder(pane.text)
-                }
             }
         }
 
         pendingPreview = work
         storageQueue.asyncAfter(
-            deadline: .now() + (delay ?? settings.hoverDelay), execute: work)
-    }
-
-    @objc func previewSelected(_ sender: Any?) {
-        guard let entry = entryForAction(sender),
-            let row = rows.firstIndex(where: { $0.id == entry.id })
-        else { return }
-        hoverRow(row, delay: 0, focus: true)
+            deadline: .now() + settings.hoverDelay, execute: work)
     }
 }

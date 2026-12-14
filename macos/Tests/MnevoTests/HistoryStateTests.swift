@@ -87,18 +87,15 @@ final class HistoryStateTests: AppKitTestCase {
         let delete = NSMenuItem(
             title: "Delete Selected", action: #selector(AppDelegate.deleteSelected(_:)),
             keyEquivalent: "")
-        let preview = NSMenuItem(
-            title: "Preview Selected", action: #selector(AppDelegate.previewSelected(_:)),
-            keyEquivalent: "")
         controller.table.deselectAll(nil)
         try check(
-            !controller.validateMenuItem(delete) && !controller.validateMenuItem(preview),
-            "Actions must be disabled without a selection")
+            !controller.validateMenuItem(delete),
+            "Delete must be disabled without a selection")
         controller.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
         controller.storageOperationPending = true
         try check(
-            !controller.validateMenuItem(delete) && !controller.validateMenuItem(preview),
-            "Actions must be disabled during maintenance")
+            !controller.validateMenuItem(delete),
+            "Delete must be disabled during maintenance")
         controller.storageOperationPending = false
         controller.recording = false
         controller.reload(immediate: true)

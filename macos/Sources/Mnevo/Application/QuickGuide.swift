@@ -23,9 +23,9 @@ final class HelpWindowController: NSWindowController, NSWindowDelegate {
         let previewDetail: String
         if settings.hoverPreview {
             previewDetail =
-                "Hold still over an item for \(String(format: "%.1f", settings.hoverDelay)) s, or preview a selected row."
+                "Hold the pointer over an item for \(String(format: "%.1f", settings.hoverDelay)) s."
         } else {
-            previewDetail = "Select a row, then use the preview shortcut or More menu."
+            previewDetail = "Enable hover previews in Settings → General."
         }
         let header = guideStack(
             [
@@ -52,7 +52,7 @@ final class HelpWindowController: NSWindowController, NSWindowDelegate {
                     "Then use ⌘V in the app where you want to paste.", "Return · ⌘1–9"),
                 guideStep(
                     "eye", "Preview an item", previewDetail,
-                    settings.previewShortcut?.displayName ?? "More menu"),
+                    settings.hoverPreview ? "Hover" : "Off"),
                 guideStep(
                     "gearshape", "Change settings", "Shortcuts, appearance, startup and storage.",
                     "⌘,"),

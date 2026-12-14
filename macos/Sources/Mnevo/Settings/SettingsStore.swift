@@ -14,7 +14,6 @@ final class SettingsStore {
 
         if loaded.validationError() != nil {
             loaded.openShortcut = AppSettings().openShortcut
-            loaded.previewShortcut = AppSettings().previewShortcut
             loaded.deleteShortcut = AppSettings().deleteShortcut
         }
         value = loaded

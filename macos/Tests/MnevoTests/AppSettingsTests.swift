@@ -13,8 +13,6 @@ final class AppSettingsTests: AppKitTestCase {
         }
         var value = AppSettings()
         value.openShortcut = nil
-        value.previewShortcut = KeyboardShortcut(
-            keyCode: 49, modifiers: NSEvent.ModifierFlags.control.rawValue)
         value.deleteShortcut = KeyboardShortcut(
             keyCode: 51, modifiers: NSEvent.ModifierFlags.control.rawValue)
         value.theme = .light
@@ -42,7 +40,7 @@ final class AppSettingsTests: AppKitTestCase {
                 characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: code)!
         }
         controller.rows = []
-        try require(controller.handleLocalShortcut(key(49, .control)))
+        try require(!controller.handleLocalShortcut(key(49, .control)))
         try require(!controller.handleLocalShortcut(key(49, [])))
         try require(controller.handleLocalShortcut(key(51, .control)))
         value.deleteShortcut = KeyboardShortcut(

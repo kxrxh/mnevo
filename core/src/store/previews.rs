@@ -32,7 +32,7 @@ impl Store {
         })
     }
 
-    // Larger hover/keyboard previews
+    // Larger hover previews
 
     pub fn set_preview(&mut self, kind: &str, detail: &str, bytes: &[u8]) -> Result<()> {
         let id = self

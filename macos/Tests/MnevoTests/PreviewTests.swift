@@ -4,7 +4,7 @@ import XCTest
 @testable import Mnevo
 
 final class PreviewTests: AppKitTestCase {
-    func testSpacePreviewsEmptySearchWithoutInterruptingSearchText() throws {
+    func testSpaceStartsAndContinuesSearchWithoutOpeningPreview() throws {
         let controller = AppDelegate()
         controller.storage = try Storage(path: ":memory:")
         try controller.storage.save(
@@ -33,24 +33,15 @@ final class PreviewTests: AppKitTestCase {
                 windowNumber: controller.panel.windowNumber, context: nil,
                 characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49))
 
-        try require(
-            controller.handleLocalShortcut(space),
-            "Space must preview the selected result when the focused search is empty")
-        try require(
-            pump(until: { controller.previewPane?.isVisible == true }, timeout: 2),
-            "Space did not open the preview")
-        XCTAssertEqual(controller.previewPane?.text.string, "Preview text")
-        XCTAssertEqual(editor.string, "")
-
-        controller.closePreview()
-        controller.panel.makeFirstResponder(controller.search)
-        controller.search.selectText(nil)
-        let searchEditor = try XCTUnwrap(controller.search.currentEditor() as? NSTextView)
-        searchEditor.insertText("two", replacementRange: searchEditor.selectedRange())
-        XCTAssertFalse(controller.handleLocalShortcut(space), "Search phrases must allow spaces")
-        searchEditor.keyDown(with: space)
-        searchEditor.insertText("words", replacementRange: searchEditor.selectedRange())
-        XCTAssertEqual(searchEditor.string, "two words")
+        try require(!controller.handleLocalShortcut(space), "Space must start a search")
+        editor.keyDown(with: space)
+        XCTAssertEqual(editor.string, " ")
+        editor.insertText("two", replacementRange: editor.selectedRange())
+        XCTAssertFalse(controller.handleLocalShortcut(space))
+        editor.keyDown(with: space)
+        editor.insertText("words", replacementRange: editor.selectedRange())
+        XCTAssertEqual(editor.string, " two words")
+        XCTAssertNil(controller.pendingPreview)
         XCTAssertNil(controller.previewPane)
     }
 
@@ -72,7 +63,8 @@ final class PreviewTests: AppKitTestCase {
             controller.panel.close()
         }
 
-        controller.hoverRow(0, delay: 0)
+        controller.settings.hoverDelay = 0
+        controller.table.hover?(0)
         let pending = try XCTUnwrap(controller.pendingPreview)
         var completed = false
         pending.notify(queue: .main) { completed = true }
@@ -135,8 +127,7 @@ final class PreviewTests: AppKitTestCase {
         try require(pane.details.stringValue.isEmpty, "Dismissed previews must release app icons")
     }
 
-    func testDwellTimingAndKeyboardFocus() throws {
-        NSApplication.shared.setActivationPolicy(.accessory)
+    func testOnlyEnabledHoverPreviewsAfterDwellAndKeepsSearchFocus() throws {
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
         let controller = AppDelegate(clipboard: board)
@@ -156,38 +147,39 @@ final class PreviewTests: AppKitTestCase {
         }
         controller.rows = try controller.storage.json("list", as: [HistoryEntry].self)
         controller.table.reloadData()
-        controller.panel.makeKeyAndOrderFront(nil)
-        NSApplication.shared.activate(ignoringOtherApps: true)
-        controller.hoverRow(0)
+        controller.panel.orderFront(nil)
+        controller.panel.makeFirstResponder(controller.table)
+        controller.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+        let right = try XCTUnwrap(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero,
+                modifierFlags: [.function, .numericPad], timestamp: 0,
+                windowNumber: controller.panel.windowNumber, context: nil,
+                characters: "\u{f703}", charactersIgnoringModifiers: "\u{f703}",
+                isARepeat: false, keyCode: 124))
+        controller.table.keyDown(with: right)
+        XCTAssertNil(controller.pendingPreview)
+        controller.settings.hoverPreview = false
+        controller.table.hover?(0)
+        XCTAssertNil(controller.pendingPreview)
+        controller.settings.hoverPreview = true
+        controller.panel.makeFirstResponder(controller.search)
+        controller.search.selectText(nil)
+        let editor = try XCTUnwrap(controller.search.currentEditor())
+        controller.table.hover?(0)
         try require(
             !pump(until: { controller.previewPane != nil }, timeout: 1.1),
             "brief hover must not open preview")
-        controller.hoverRow(0)
+        controller.table.hover?(0)
         try require(
             !pump(until: { controller.previewPane != nil }, timeout: 1.1),
             "movement must restart dwell delay")
         try require(
             pump(until: { controller.previewPane?.isVisible == true }, timeout: 1.2),
             "stationary hover should open after two seconds")
-        controller.hoverRow(0, delay: 0, focus: true)
-        guard let shown = controller.previewPane else {
-            throw MnevoError(message: "Preview disappeared")
-        }
-        let focused = pump(
-            until: { shown.isKeyWindow && shown.firstResponder === shown.text }, timeout: 0.5)
-        var activationDenied = false
-        if !focused {
-            if NSApplication.shared.isActive {
-                throw MnevoError(message: "The active preview did not acquire keyboard focus")
-            }
-            activationDenied = true
-        }
+        XCTAssertEqual(controller.previewPane?.text.string, "Preview text")
+        XCTAssertTrue(controller.panel.firstResponder === editor)
         controller.panel.orderOut(nil)
-        try require(controller.previewPane == nil, "closing history must release the preview")
-        controller.panel.close()
-        if activationDenied {
-            throw XCTSkip(
-                "macOS declined activation; preview key-window focus needs an interactive check")
-        }
+        XCTAssertNil(controller.previewPane)
     }
 }

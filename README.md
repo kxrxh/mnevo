@@ -14,7 +14,7 @@ A small clipboard history app for macOS. Find something you copied a minute ago�
 
 Press **⌘⇧V** to open history at your pointer. Type to find an item, then press **Return** to copy it. Paste with **⌘V** in the app you’re using.
 
-Hold still over an item for a preview, or press **Space** when search is empty. While searching, press **↓** to browse results, then **Space** to preview. Open settings with **⌘,**. The menu-bar icon also has a right-click menu.
+Hover over an item to preview it. Adjust the delay or turn previews off in Settings → General. Open settings with **⌘,**. The menu-bar icon also has a right-click menu.
 
 Right-click an item to pin it or give it a name. Naming also pins it. Pinned items survive history cleanup; you can still delete them individually.
 

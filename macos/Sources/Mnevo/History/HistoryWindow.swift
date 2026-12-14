@@ -140,17 +140,8 @@ extension AppDelegate {
             self.closePreview()
             return self.selectionMenu()
         }
-        table.hover = { [weak self] row in
-            guard let self, self.settings.hoverPreview, !self.storageOperationPending,
-                !self.restoring, self.snippetEditor == nil
-            else { return }
-            self.hoverRow(row, delay: self.settings.hoverDelay)
-        }
+        table.hover = { [weak self] row in self?.hoverRow(row) }
         table.didScroll = { [weak self] in self?.closePreview() }
-        table.previewSelection = { [weak self] in
-            guard let self, self.rows.indices.contains(self.table.selectedRow) else { return }
-            self.hoverRow(self.table.selectedRow, delay: 0, focus: true)
-        }
         table.setAccessibilityLabel("Clipboard history entries")
         scrollView.documentView = table
         return scrollView

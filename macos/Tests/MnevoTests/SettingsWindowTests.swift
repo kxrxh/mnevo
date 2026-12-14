@@ -18,6 +18,7 @@ final class SettingsWindowTests: AppKitTestCase {
         guard let content = controller.window?.contentView,
             let hover = find("hoverPreview", in: content) as? NSButton
         else { throw TestFailure(message: "Settings window must expose a hover preview control") }
+        XCTAssertNil(find("shortcutRecorder.Preview", in: content))
         guard let icon = find("showMenuBarIcon", in: content) as? NSButton,
             let startup = find("openHistoryOnLaunch", in: content) as? NSButton
         else {

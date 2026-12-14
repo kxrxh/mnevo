@@ -26,7 +26,7 @@ cargo fmt --manifest-path core/Cargo.toml
 swift format format --in-place --recursive macos/Package.swift macos/Sources macos/Tests
 ```
 
-The checks include Rust tests, Clippy, rustfmt, Swift formatting and XCTest. Native tests use temporary storage, private pasteboards and isolated preferences. Run them in a logged-in desktop session; macOS may skip the preview-focus check if it refuses activation.
+The checks include Rust tests, Clippy, rustfmt, Swift formatting and XCTest. Native tests use temporary storage, private pasteboards and isolated preferences. Run them in a logged-in desktop session.
 
 For a focused Swift test after building the Rust library:
 
