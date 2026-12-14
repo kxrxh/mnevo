@@ -1,41 +1,28 @@
-<img src="docs/images/banner.webp" width="1280" alt="Mnevo — clipboard history for macOS">
+<img src="docs/images/banner.webp" width="1280" alt="Mnevo — Clipboard history for macOS">
 
-A small clipboard history app for macOS. Find something you copied a minute ago—or last week.
+Press **⌘⇧V** to open clipboard history at your pointer. Type to search, press **Return** to copy a result, then paste with **⌘V**.
 
-<img src="docs/images/history.png" width="520" alt="Mnevo clipboard history">
+[Download Mnevo](https://github.com/kxrxh/mnevo/releases/latest) · Apple Silicon · macOS 13 or later
 
-- Keeps text, formatting, images and file references.
-- Searches your history as you type.
-- Keeps pinned clips and named snippets at the top.
-- Stores history on disk with fast compression and loads previews when needed.
-- Lets you change shortcuts, colors, transparency and glass effects.
-
-## Use it
-
-Press **⌘⇧V** to open history at your pointer. Type to find an item, then press **Return** to copy it. Paste with **⌘V** in the app you’re using.
-
-Hover over an item to preview it. Adjust the delay or turn previews off in Settings → General. Open settings with **⌘,**. The menu-bar icon also has a right-click menu.
-
-Right-click an item to pin it or give it a name. Naming also pins it. Pinned items survive history cleanup; you can still delete them individually.
-
-Choose **Check for Updates…** from More or the menu-bar menu. **Update Mnevo** downloads and verifies the installer directly from GitHub. Choose **Restart Mnevo** when you’re ready. Your history and preferences stay in place.
-
-<img src="docs/images/settings.png" width="520" alt="Appearance settings with a live preview">
+<img src="docs/images/history.png" width="520" alt="Mnevo history with a search field and numbered results">
 
 ## Install
 
-Mnevo needs **Apple Silicon and macOS 13 or later**. Download the DMG from [Releases](https://github.com/kxrxh/mnevo/releases/latest) and drag **Mnevo** into **Applications**. Open it from there. You can enable **Launch at login** in Settings.
+Open the DMG and drag **Mnevo** into **Applications**. The app is ad-hoc signed and hasn’t been notarized. On first launch, macOS may ask you to approve it in **System Settings → Privacy & Security**.
 
-If you’re upgrading from 0.3.4 or 0.3.5, quit Mnevo and replace the app using the DMG once. Version 0.3.6 and later update directly from GitHub.
+For updates, choose **More → Check for Updates…**. Mnevo downloads and verifies the new version directly from GitHub.
 
-Mnevo is ad-hoc signed and not notarized. On first launch, macOS may require approval in **System Settings > Privacy & Security**.
+## Using history
 
-To make your own installer, follow the [build instructions](docs/BUILDING.md).
+- Press **↓** to browse results or **⌘1–9** to copy a numbered item.
+- Hover over an item to preview it. Change the delay or turn previews off in **Settings → General**.
+- Right-click an item to pin it to the top. Giving it a snippet name also pins it.
+- Right-click the menu-bar icon and choose **Pause Recording** to stop saving new copies.
 
-History stays on your Mac and is unencrypted. File entries point to the original files.
+## Storage
 
-## Development
+Mnevo saves text, images and file references in an **unencrypted database on your Mac**. File entries point to the original files.
 
-Swift/AppKit interface, Rust storage. [Build, test and package Mnevo](docs/BUILDING.md).
+Set a history limit in **Settings → Storage**. Pinned items don’t count toward the limit and survive **Clear History**.
 
-[MIT](LICENSE)
+[Build and test Mnevo](docs/BUILDING.md) · [MIT license](LICENSE)
