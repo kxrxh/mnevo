@@ -14,6 +14,8 @@ impl Store {
         db.set_prepared_statement_cache_capacity(16);
         sql::SCHEMA.run(&db)?;
 
-        Ok(Self { db, pending: None })
+        let store = Self { db, pending: None };
+        store.upgrade_search()?;
+        Ok(store)
     }
 }

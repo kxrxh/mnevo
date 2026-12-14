@@ -82,9 +82,16 @@ macro_rules! script {
     };
 }
 
+// Backfill the document map and file titles for pre-chunking history.
+script!(UPGRADE_DOCUMENTS, "scripts/upgrade/documents.sql");
+query!(UPGRADE_FILES, "upgrade/files");
+query!(DELETE_FILE_INDEX, "upgrade/delete_file_index");
+
 // History metadata
 
 query!(LIST, "history/list");
+query!(SEARCH_PAGE, "history/search_page");
+query!(SEARCH_BOUNDS, "history/search_bounds");
 query!(SEARCH, "history/search");
 query!(REPRESENTATIONS, "history/representations");
 query!(HISTORY_CURSOR, "history/cursor");
@@ -102,6 +109,7 @@ query!(READ_PAYLOAD, "payload/read");
 
 query!(INSERT_CLIP, "capture/insert_clip");
 query!(INSERT_REP, "capture/insert_rep");
+query!(INSERT_DOC, "capture/insert_doc");
 query!(INDEX_REP, "capture/index_rep");
 query!(UPDATE_CLIP_SIZE, "capture/update_clip_size");
 query!(DELETE_DUPLICATE, "capture/delete_duplicate");
@@ -131,4 +139,5 @@ script!(SCHEMA, "schema.sql");
 script!(BEGIN_CAPTURE, "scripts/capture/begin.sql");
 script!(ABORT_CAPTURE, "scripts/capture/abort.sql");
 script!(COMMIT_CAPTURE, "scripts/capture/commit.sql");
+script!(OPTIMIZE, "scripts/maintenance/optimize.sql");
 script!(COMPACT, "scripts/maintenance/vacuum.sql");

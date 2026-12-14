@@ -100,6 +100,10 @@ final class PreviewTests: AppKitTestCase {
             entry: entry, info: PreviewInfo(kind: "text", detail: "TextEdit · 1024 × 512"),
             bytes: Data("Notes".utf8), beside: parent)
 
+        XCTAssertTrue(pane.details.stringValue.contains("TextEdit"))
+        try require(
+            pump(until: { pane.details.stringValue.contains("\u{fffc}") }, timeout: 3),
+            "Icon did not arrive asynchronously")
         let metadata = pane.details.attributedStringValue
         let secondLine = (metadata.string as NSString).range(of: "\n").upperBound
         let attachment =
@@ -123,7 +127,11 @@ final class PreviewTests: AppKitTestCase {
             pane.details.stringValue.contains("Mnevo Missing App 7B5E · 1024 × 512"),
             "Unknown source metadata must still display")
 
+        pane.show(
+            entry: entry, info: PreviewInfo(kind: "text", detail: "TextEdit"), bytes: nil,
+            beside: parent)
         pane.dismiss()
+        _ = pump(until: { false }, timeout: 0.1)
         try require(pane.details.stringValue.isEmpty, "Dismissed previews must release app icons")
     }
 

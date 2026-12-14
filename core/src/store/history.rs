@@ -78,23 +78,107 @@ impl Store {
             );
         }
 
-        let search_expression = literal_prefix_query(query);
-        if search_expression.is_empty() {
+        // Bounds, matching IDs and the returned metadata must see one snapshot.
+        let snapshot = self
+            .db
+            .is_autocommit()
+            .then(|| self.db.unchecked_transaction())
+            .transpose()?;
+        let results = self.search(query, before_pinned, before_id, limit)?;
+        if let Some(snapshot) = snapshot {
+            snapshot.commit()?;
+        }
+        Ok(results)
+    }
+
+    fn search(
+        &self,
+        query: &str,
+        before_pinned: i64,
+        before_id: i64,
+        limit: usize,
+    ) -> Result<Vec<Entry>> {
+        let mut terms = literal_prefix_query(query);
+        if terms.is_empty() {
             return Ok(Vec::new());
         }
-        sql::SEARCH.all(
-            &self.db,
-            params![before_pinned, before_id, search_expression, limit as i64],
-            entry_from_row,
-        )
+        terms.sort_unstable_by(|a, b| b.len().cmp(&a.len()).then(a.cmp(b)));
+        terms.dedup();
+        let mut ids = Vec::with_capacity(limit);
+        for pinned in [1, 0] {
+            if pinned > before_pinned || ids.len() == limit {
+                continue;
+            }
+            let upper = if pinned == before_pinned {
+                before_id
+            } else {
+                i64::MAX
+            };
+            let bounds: (Option<i64>, Option<i64>) =
+                sql::SEARCH_BOUNDS.one(&self.db, params![pinned, upper], |r| {
+                    Ok((r.get(0)?, r.get(1)?))
+                })?;
+            let (Some(lo), Some(hi)) = bounds else {
+                continue;
+            };
+            let mut statements = terms
+                .iter()
+                .map(|_| sql::SEARCH.prepare(&self.db))
+                .collect::<Result<Vec<_>>>()?;
+            let mut streams = statements
+                .iter_mut()
+                .zip(&terms)
+                .map(|(stmt, term)| {
+                    stmt.query(params![term, lo, hi, pinned, upper])
+                        .map_err(|error| sql::SEARCH.error(error))
+                })
+                .collect::<Result<Vec<_>>>()?;
+            // Intersect ordered postings at clip granularity. Each stream only
+            // advances, and we stop as soon as the page and lookahead are full.
+            let mut heads = vec![upper; streams.len()];
+            let mut target = upper - 1;
+            'matches: while ids.len() < limit && target > 0 {
+                for (head, stream) in heads.iter_mut().zip(&mut streams) {
+                    while *head > target {
+                        let Some(row) = stream.next().map_err(|error| sql::SEARCH.error(error))?
+                        else {
+                            break 'matches;
+                        };
+                        *head = row.get(1).map_err(|error| sql::SEARCH.error(error))?;
+                    }
+                    if *head < target {
+                        target = *head;
+                        continue 'matches;
+                    }
+                }
+                ids.push(target);
+                target -= 1;
+            }
+        }
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        sql::SEARCH_PAGE.all(&self.db, [serde_json::to_string(&ids)?], entry_from_row)
     }
 
     /// Pins protect history from routine clearing and retention limits.
     pub fn set_pinned(&mut self, id: i64, pinned: bool) -> Result<()> {
+        self.set_pinned_with_limit(id, pinned, 0)
+    }
+
+    pub fn set_pinned_with_limit(&mut self, id: i64, pinned: bool, limit: i64) -> Result<()> {
         self.require_finished_capture()?;
-        if sql::SET_PINNED.execute(&self.db, params![id, pinned])? == 0 {
+        if limit < 0 {
+            return Err(Error::InvalidInput("history limit must not be negative"));
+        }
+        let transaction = self.db.transaction()?;
+        if sql::SET_PINNED.execute(&transaction, params![id, pinned])? == 0 {
             return Err(Error::InvalidInput("history item no longer exists"));
         }
+        if !pinned && limit > 0 {
+            sql::PRUNE.execute(&transaction, [limit - 1])?;
+        }
+        transaction.commit()?;
         Ok(())
     }
 
@@ -123,7 +207,7 @@ impl Store {
         Ok(())
     }
 
-    fn require_finished_capture(&self) -> Result<()> {
+    pub(super) fn require_finished_capture(&self) -> Result<()> {
         if self.pending.is_some() {
             return Err(Error::InvalidState("capture in progress"));
         }
@@ -154,11 +238,10 @@ fn entry_from_row(row: &Row<'_>) -> rusqlite::Result<Entry> {
     })
 }
 
-fn literal_prefix_query(query: &str) -> String {
+fn literal_prefix_query(query: &str) -> Vec<String> {
     query
         .split(|character: char| !character.is_alphanumeric())
         .filter(|word| !word.is_empty())
         .map(|word| format!("\"{word}\"*"))
-        .collect::<Vec<_>>()
-        .join(" AND ")
+        .collect()
 }

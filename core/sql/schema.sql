@@ -1,4 +1,5 @@
 PRAGMA foreign_keys=ON;
+PRAGMA secure_delete=ON;
 PRAGMA journal_mode=DELETE;
 -- EXTRA also syncs journal deletion for durable rollback-journal commits.
 PRAGMA synchronous=EXTRA;
@@ -50,7 +51,13 @@ CREATE TABLE IF NOT EXISTS previews (
 CREATE VIRTUAL TABLE IF NOT EXISTS search
     USING fts5(title,body,content='',contentless_delete=1,detail=none);
 
-CREATE TRIGGER IF NOT EXISTS delete_search BEFORE DELETE ON reps BEGIN
+-- A large text representation can span multiple bounded FTS inserts.
+CREATE TABLE IF NOT EXISTS search_docs (
+    id INTEGER PRIMARY KEY,
+    clip_id INTEGER NOT NULL REFERENCES clips(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS search_docs_clip ON search_docs(clip_id);
+CREATE TRIGGER IF NOT EXISTS delete_search_doc BEFORE DELETE ON search_docs BEGIN
     DELETE FROM search WHERE rowid=old.id;
 END;
 

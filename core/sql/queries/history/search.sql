@@ -1,19 +1,12 @@
--- Limit lightweight page keys before loading titles and probing thumbnails.
-SELECT id, COALESCE(custom_title, title) AS title, kind, raw_bytes, stored_bytes,
-       pinned, custom_title,
-       EXISTS(SELECT 1 FROM thumbnails WHERE clip_id = clips.id) AS has_thumbnail
-FROM clips
-WHERE id IN (
-    SELECT id
-    FROM clips
-    WHERE (pinned, id) < (?1, ?2)
-      AND id IN (
-          SELECT clip_id FROM reps
-          WHERE id IN (SELECT rowid FROM search WHERE search MATCH ?3)
-          UNION ALL
-          SELECT rowid FROM snippet_names WHERE snippet_names MATCH ?3
-      )
-    ORDER BY pinned DESC, id DESC
-    LIMIT ?4
-)
-ORDER BY pinned DESC, id DESC;
+-- Merge name matches into the descending document stream for one prefix.
+-- A clip can appear multiple times, always in adjacent rows.
+SELECT search.rowid AS seq, d.clip_id
+FROM search CROSS JOIN search_docs d CROSS JOIN clips c
+WHERE search MATCH ?1 AND search.rowid BETWEEN ?2 AND ?3
+  AND d.id = search.rowid AND c.id = d.clip_id AND c.pinned = ?4
+UNION ALL
+SELECT (SELECT max(id) FROM search_docs WHERE clip_id = c.id) AS seq, c.id
+FROM snippet_names CROSS JOIN clips c
+WHERE snippet_names MATCH ?1 AND snippet_names.rowid < ?5
+  AND c.id = snippet_names.rowid AND c.pinned = ?4
+ORDER BY seq DESC;

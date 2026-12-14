@@ -56,6 +56,28 @@ final class StorageTests: AppKitTestCase {
         try require(retried.map(\.title) == ["Saved snippet", "next"])
         let previous = try storage.page(query: "previous")
         try require(previous.entries.isEmpty)
+
+        try storage.setHistoryLimit(0)
+        try storage.save(clip("another"))
+        try sql(
+            "CREATE TRIGGER startup_fail BEFORE DELETE ON clips BEGIN SELECT RAISE(FAIL,'startup'); END;"
+        )
+        XCTAssertThrowsError(try storage.setHistoryLimit(1))
+        XCTAssertEqual(storage.historyLimit, 0, "A rejected settings change must not take effect")
+        let app = AppDelegate()
+        app.storage = storage
+        app.configureHistoryLimit(1)
+        try require(pump(until: { app.retentionIssue != nil }, timeout: 2))
+        XCTAssertEqual(app.storageQueue.sync { storage.historyLimit }, 1)
+        try sql("DROP TRIGGER startup_fail")
+        try app.storageQueue.sync {
+            try storage.save(clip("after restart"))
+            XCTAssertEqual(
+                try storage.page(query: "").entries.map(\.title),
+                ["Saved snippet", "after restart"])
+            try storage.setPinned(pinned.id, pinned: false)
+            XCTAssertEqual(try storage.page(query: "").entries.map(\.title), ["after restart"])
+        }
     }
 
     func testFormatsAndPreviewSurviveReopening() throws {

@@ -152,10 +152,12 @@ final class HistoryStateTests: AppKitTestCase {
         controller.search.stringValue = "apple"
         controller.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
         controller.copySelected(nil)
-        try check(controller.copyAfterSearch, "Return did not queue behind its pending search")
+        try check(
+            controller.copyAfterSearch != nil, "Return did not queue behind its pending search")
         controller.panel.orderOut(nil)
         try check(
-            !controller.copyAfterSearch, "Closing history did not cancel its search-copy intent")
+            controller.copyAfterSearch == nil,
+            "Closing history did not cancel its search-copy intent")
         gate.signal()
         try check(wait { controller.resultsReady }, "Cancelled search did not finish safely")
         try check(

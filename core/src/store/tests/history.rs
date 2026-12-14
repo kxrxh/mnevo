@@ -157,3 +157,123 @@ fn paging_lookahead_counts_filtered_matches_instead_of_interleaved_rows() {
         assert!(empty.entries.is_empty() && !empty.has_more);
     }
 }
+
+#[test]
+fn search_combines_name_items_files_and_late_text() {
+    let mut store = store();
+    store.begin("First", "Files").unwrap();
+    store
+        .add(0, "public.file-url", b"file:///tmp/first.jpg")
+        .unwrap();
+    store
+        .add(1, "public.file-url", b"file:///tmp/Summer%20Orchard.jpg")
+        .unwrap();
+    let text = format!(
+        "{}überraschung {}",
+        "apple ".repeat(43690),
+        "blue ".repeat(120000)
+    );
+    store
+        .add(2, "public.utf8-plain-text", text.as_bytes())
+        .unwrap();
+    store.add(3, "public.utf8-plain-text", b"tea").unwrap();
+    let id = store.commit().unwrap();
+    store.rename(id, "Grocery").unwrap();
+    for q in [
+        "grocery tea",
+        "orchard",
+        "apple blue tea",
+        "überraschung",
+        "first summer grocery",
+    ] {
+        let page = store.list(q, 0).unwrap();
+        assert_eq!(page.iter().map(|e| e.id).collect::<Vec<_>>(), [id], "{q}");
+    }
+    assert!(store.list("grocery absent", 0).unwrap().is_empty());
+    assert_eq!(
+        store.read(id, 2, "public.utf8-plain-text").unwrap(),
+        text.as_bytes()
+    );
+}
+
+#[test]
+fn search_pages_deduplicate_representations_and_names() {
+    let mut store = store();
+    for i in 0..103 {
+        store.begin("Match", "Text").unwrap();
+        store
+            .add(0, "public.utf8-plain-text", format!("match {i}").as_bytes())
+            .unwrap();
+        store.add(1, "public.utf8-plain-text", b"match").unwrap();
+        let id = store.commit().unwrap();
+        if i % 4 == 0 {
+            store.rename(id, "Match").unwrap();
+        }
+    }
+    let mut cursor = None;
+    loop {
+        let wanted = store.page_after("", cursor).unwrap();
+        let actual = store.page_after("mat", cursor).unwrap();
+        assert_eq!(
+            actual.entries.iter().map(|e| e.id).collect::<Vec<_>>(),
+            wanted.entries.iter().map(|e| e.id).collect::<Vec<_>>()
+        );
+        assert_eq!(actual.next_cursor, wanted.next_cursor);
+        cursor = actual.next_cursor;
+        if cursor.is_none() {
+            break;
+        }
+    }
+}
+
+#[test]
+fn search_intersects_sparse_matches_across_pin_and_page_boundaries() {
+    let mut store = store();
+    let mut expected = Vec::new();
+    for i in 0..490 {
+        let a = i % 2 == 0;
+        let b = i % 3 == 0;
+        let c = i % 5 != 0;
+        let pinned = i % 4 == 0;
+        store.begin("clip", "Text").unwrap();
+        let body = format!("{} {i}", if a { "alpha" } else { "none" });
+        store
+            .add(0, "public.utf8-plain-text", body.as_bytes())
+            .unwrap();
+        if b {
+            store.add(1, "public.utf8-plain-text", b"beta").unwrap();
+        }
+        let id = store.commit().unwrap();
+        if c {
+            store.rename(id, "Gamma").unwrap();
+        }
+        store.set_pinned(id, pinned).unwrap();
+        if a && b && c {
+            expected.push((pinned, id));
+        }
+    }
+    expected.sort_unstable_by(|a, b| b.cmp(a));
+    let mut seen = Vec::new();
+    let mut cursor = None;
+    loop {
+        let page = store.page_after("gamma ALP beta alp", cursor).unwrap();
+        seen.extend(page.entries.iter().map(|e| (e.pinned, e.id)));
+        cursor = page.next_cursor;
+        if cursor.is_none() {
+            break;
+        }
+    }
+    assert_eq!(seen, expected);
+}
+
+#[test]
+fn indexing_long_words_keeps_their_prefix_and_following_tokens() {
+    let mut store = store();
+    let data = format!("{} ending", "á".repeat(300_000));
+    let id = insert(&mut store, "test", data.as_bytes());
+    assert_eq!(store.list("ááá ending", 0).unwrap()[0].id, id);
+    assert_eq!(
+        store.read(id, 0, "public.utf8-plain-text").unwrap(),
+        data.as_bytes()
+    );
+}

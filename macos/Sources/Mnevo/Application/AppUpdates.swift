@@ -61,11 +61,28 @@ final class AppUpdater {
                 contentsOf: bundleURL.appendingPathComponent("Contents/Info.plist")),
             let fields = try? PropertyListSerialization.propertyList(from: data, format: nil)
                 as? [String: Any],
-            let number = fields["CFBundleShortVersionString"] as? String
+            fields["CFBundleIdentifier"] as? String == "dev.kxrxh.mnevo",
+            fields["CFBundleExecutable"] as? String == "Mnevo",
+            fields["CFBundlePackageType"] as? String == "APPL",
+            let number = fields["CFBundleShortVersionString"] as? String,
+            number.range(of: #"^[0-9]+\.[0-9]+\.[0-9]+$"#, options: .regularExpression) != nil,
+            let build = Int(fields["CFBundleVersion"] as? String ?? ""), build > 0
         else { return nil }
-        let version = UpdateVersion(
-            number: number, build: Int(fields["CFBundleVersion"] as? String ?? "") ?? 0)
-        return version > running ? version : nil
+        let version = UpdateVersion(number: number, build: build)
+        let executable = bundleURL.appendingPathComponent("Contents/MacOS/Mnevo")
+        #if arch(arm64)
+            let architecture = NSBundleExecutableArchitectureARM64
+        #else
+            let architecture = NSBundleExecutableArchitectureX86_64
+        #endif
+        guard version > running,
+            FileManager.default.isExecutableFile(atPath: executable.path),
+            (try? executable.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
+            let architectures = CFBundleCopyExecutableArchitecturesForURL(executable as CFURL)
+                as? [NSNumber],
+            architectures.contains(NSNumber(value: architecture))
+        else { return nil }
+        return version
     }
 
     @discardableResult
@@ -174,17 +191,8 @@ final class AppUpdater {
         ] { environment[key] = "1" }
         process.environment = environment
         process.standardError = FileHandle.nullDevice
-        let pipe = Pipe()
-        process.standardOutput = captureOutput ? pipe : FileHandle.nullDevice
-        try process.run()
-        var data = Data()
-        if captureOutput {
-            while let chunk = try pipe.fileHandleForReading.read(upToCount: 8192), !chunk.isEmpty {
-                data.append(chunk)
-                if data.count > 256 * 1024 { data.removeFirst(data.count - 256 * 1024) }
-            }
-        }
-        process.waitUntilExit()
+        let data = try Self.run(
+            process, captureOutput: captureOutput, timeout: captureOutput ? 30 : 600)
         guard process.terminationStatus == 0 else {
             let command =
                 arguments.first == "update" ? "brew update" : "brew upgrade --cask kxrxh/tap/mnevo"
@@ -194,6 +202,50 @@ final class AppUpdater {
             )
         }
         return data
+    }
+
+    // Drain stdout while the process runs. A subprocess inheriting the pipe must
+    // not keep the updater waiting for EOF after the parent exits.
+    static func run(_ process: Process, captureOutput: Bool, timeout: TimeInterval) throws -> Data {
+        let pipe = captureOutput ? Pipe() : nil
+        if let pipe {
+            process.standardOutput = pipe
+        } else {
+            process.standardOutput = FileHandle.nullDevice
+        }
+        process.standardInput = FileHandle.nullDevice
+        let finished = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in finished.signal() }
+        try process.run()
+        let deadline = DispatchTime.now() + timeout
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 8192)
+        while DispatchTime.now() < deadline {
+            // Observe exit before polling so the final write cannot race the last read.
+            let running = process.isRunning
+            if let pipe {
+                let fd = pipe.fileHandleForReading.fileDescriptor
+                var descriptor = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+                if Darwin.poll(&descriptor, 1, 0) > 0 {
+                    let count = Darwin.read(fd, &buffer, buffer.count)
+                    if count > 0 {
+                        data.append(contentsOf: buffer.prefix(count))
+                        if data.count > 256 * 1024 { data.removeFirst(data.count - 256 * 1024) }
+                        continue
+                    }
+                }
+            }
+            if !running { return data }
+            _ = finished.wait(timeout: pipe == nil ? deadline : min(deadline, .now() + 0.02))
+        }
+        if process.isRunning {
+            process.terminate()
+            if finished.wait(timeout: .now() + 2) == .timedOut && process.isRunning {
+                Darwin.kill(process.processIdentifier, SIGKILL)
+                _ = finished.wait(timeout: .now() + 2)
+            }
+        }
+        throw MnevoError(message: "Homebrew timed out. Check the installation and try again.")
     }
 }
 

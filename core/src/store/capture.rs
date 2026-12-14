@@ -1,6 +1,6 @@
 //! Captures use a savepoint: begin, add original formats and display assets, then commit or abort.
 
-use super::{sql, PendingCapture, Store, INCREMENTAL_BLOB_THRESHOLD};
+use super::{index::index_text, sql, PendingCapture, Store, INCREMENTAL_BLOB_THRESHOLD};
 use crate::{Error, Result, MAX_REPRESENTATION};
 use rusqlite::{blob::ZeroBlob, params, Connection, ToSql, MAIN_DB};
 use sha2::{Digest, Sha256};
@@ -67,15 +67,11 @@ impl Store {
         }
         drop(compressed);
 
-        let searchable_text = if kind == "public.utf8-plain-text" {
-            std::str::from_utf8(data).unwrap_or("")
-        } else {
-            ""
-        };
-        sql::INDEX_REP.execute(
-            &self.db,
-            params![representation_id, pending.title, searchable_text],
-        )?;
+        if pending.representation_count == 0
+            || matches!(kind, "public.utf8-plain-text" | "public.file-url")
+        {
+            index_text(&self.db, pending.id, &pending.title, kind, data)?;
+        }
         sql::UPDATE_CLIP_SIZE.execute(
             &self.db,
             params![data.len() as i64, stored_size, pending.id],
@@ -108,7 +104,9 @@ impl Store {
         sql::COPY_SNIPPET.execute(&self.db, params![digest.as_slice(), id])?;
         sql::INDEX_NAME.execute(&self.db, [id])?;
         sql::DELETE_DUPLICATE.execute(&self.db, [digest.as_slice()])?;
-        sql::SET_DIGEST.execute(&self.db, params![digest.as_slice(), id])?;
+        if sql::SET_DIGEST.execute(&self.db, params![digest.as_slice(), id])? != 1 {
+            return Err(Error::InvalidState("pending capture disappeared"));
+        }
         if max_items > 0 {
             sql::PRUNE.execute(&self.db, [max_items - 1])?;
         }

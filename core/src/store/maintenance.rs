@@ -7,6 +7,7 @@ impl Store {
     // Entry removal
 
     pub fn delete(&mut self, id: i64) -> Result<()> {
+        self.require_finished_capture()?;
         sql::DELETE_CLIP.execute(&self.db, [id])?;
         Ok(())
     }
@@ -18,6 +19,7 @@ impl Store {
 
         let transaction = self.db.transaction()?;
         sql::CLEAR.execute(&transaction, [])?;
+        sql::OPTIMIZE.run(&transaction)?;
         transaction.commit()?;
         Ok(())
     }
@@ -86,6 +88,7 @@ impl Store {
         }
 
         self.checkpoint()?;
+        sql::OPTIMIZE.run(&self.db)?;
         sql::COMPACT.run(&self.db)?;
         self.checkpoint()
     }

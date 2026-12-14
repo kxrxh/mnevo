@@ -74,3 +74,11 @@ fn maintenance_json_dispatch_returns_counts_and_rejects_negative_limits() {
 }
 
 mod snippets;
+
+#[test]
+fn retry_classification_tracks_the_last_failure() {
+    record_error(Error::DatabaseBusy);
+    assert_eq!(ck_error_retryable(), 1);
+    record_error(Error::LimitExceeded("permanent"));
+    assert_eq!(ck_error_retryable(), 0);
+}

@@ -3,16 +3,36 @@
 
 use crate::{html_plain, Error, HistoryCursor, Result, Store, MAX_REPRESENTATION};
 use serde::Deserialize;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::path::Path;
 
 // Errors are borrowed by Swift on the same thread that made the failing call.
 thread_local! {
+    static RETRYABLE: Cell<bool> = const { Cell::new(false) };
     static LAST_ERROR: RefCell<CString> = RefCell::new(CString::default());
 }
 
-fn record_error(error: impl std::fmt::Display) {
+fn record_error(error: Error) {
+    let transient = match &error {
+        Error::Database { source, .. } => matches!(
+            source.sqlite_error_code(),
+            Some(
+                rusqlite::ErrorCode::DatabaseBusy
+                    | rusqlite::ErrorCode::DatabaseLocked
+                    | rusqlite::ErrorCode::SystemIoFailure
+            )
+        ),
+        Error::DatabaseBusy => true,
+        Error::Io(source) => matches!(
+            source.kind(),
+            std::io::ErrorKind::Interrupted
+                | std::io::ErrorKind::WouldBlock
+                | std::io::ErrorKind::TimedOut
+        ),
+        _ => false,
+    };
+    RETRYABLE.set(transient);
     LAST_ERROR.with(|slot| {
         *slot.borrow_mut() = CString::new(error.to_string().replace('\0', " ")).unwrap_or_default()
     });
@@ -44,6 +64,11 @@ fn status_code(result: Result<()>) -> i32 {
 }
 
 // Store lifetime and the last error
+
+#[no_mangle]
+extern "C" fn ck_error_retryable() -> i32 {
+    i32::from(RETRYABLE.get())
+}
 
 #[no_mangle]
 extern "C" fn ck_error() -> *const c_char {
@@ -155,7 +180,7 @@ struct PageRequest {
     before: Option<HistoryCursor>,
 }
 
-// Only search, page, and rename operations borrow the query pointer.
+// Only search, page, unpin-with-limit, and rename operations borrow the query pointer.
 unsafe fn dispatch_json_operation(
     store: &mut Store,
     operation: &str,
@@ -174,6 +199,11 @@ unsafe fn dispatch_json_operation(
             }
             let request: PageRequest = serde_json::from_str(request)?;
             serde_json::to_value(store.page_after(&request.query, request.before)?)?
+        }
+        "unpin-with-limit" => {
+            let limit: i64 = serde_json::from_str(borrow_text(query)?)?;
+            store.set_pinned_with_limit(id, false, limit)?;
+            serde_json::json!({})
         }
         "pin" | "unpin" => {
             store.set_pinned(id, operation == "pin")?;
@@ -220,7 +250,7 @@ unsafe extern "C" fn ck_read(
     len: *mut usize,
 ) -> *mut u8 {
     if len.is_null() {
-        record_error("null output length");
+        record_error(Error::InvalidInput("null output length"));
         return std::ptr::null_mut();
     }
     match (|| borrow_store(handle)?.read(id, item, borrow_text(kind)?))() {

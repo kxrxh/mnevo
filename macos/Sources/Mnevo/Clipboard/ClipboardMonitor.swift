@@ -7,7 +7,8 @@ extension AppDelegate {
         guard recording, !capturePending, !restoring, !shuttingDown else { return }
         let board = clipboard
         let changeCount = board.changeCount
-        guard changeCount != lastCount else { return }
+        guard changeCount != lastCount || captureRetryCount > 0 else { return }
+        if changeCount != lastCount { captureRetryCount = 0 }
         lastCount = changeCount
         capturePending = true
         let generation = captureGeneration
@@ -29,7 +30,8 @@ extension AppDelegate {
         _ result: Result<ClipboardCapture?, Error>, source: String, generation: Int,
         changeCount: Int
     ) {
-        guard !shuttingDown, captureGeneration == generation, clipboard.changeCount == changeCount
+        guard recording, !shuttingDown, captureGeneration == generation,
+            clipboard.changeCount == changeCount
         else {
             capturePending = false
             return
@@ -37,29 +39,67 @@ extension AppDelegate {
 
         do {
             guard var snapshot = try result.get() else {
+                captureRetryCount = 0
                 capturePending = false
                 return
             }
             snapshot.detail = source + (snapshot.detail.isEmpty ? "" : " · \(snapshot.detail)")
             let captured = snapshot
-            storageQueue.async { [self] in
+            let save = DispatchWorkItem { [self] in
                 let result = Result { try autoreleasepool { try storage.save(captured) } }
                 DispatchQueue.main.async { [self] in
+                    guard captureGeneration == generation else { return }
+                    pendingSave = nil
                     capturePending = false
                     switch result {
                     case .success:
+                        captureRetryCount = 0
                         captureIssue = nil
-                        if panel.isVisible && cursor == nil && snippetEditor == nil { reload() }
+                        retentionIssue = nil
+                        if !panel.isVisible {
+                            renderedQuery = nil
+                        } else if snippetEditor != nil {
+                            refreshAfterEditing = true
+                        } else {
+                            let selection =
+                                rows.indices.contains(table.selectedRow)
+                                ? rows[table.selectedRow].id : nil
+                            reload(immediate: true, selecting: selection)
+                        }
                     case .failure(let error):
-                        captureIssue = error.localizedDescription
-                        updateHistoryStatus()
+                        captureFailed(error, changeCount: changeCount)
                     }
                 }
             }
+            pendingSave = save
+            storageQueue.async(execute: save)
         } catch {
             capturePending = false
-            captureIssue = error.localizedDescription
-            updateHistoryStatus()
+            captureFailed(error, changeCount: changeCount)
+        }
+    }
+
+    func captureFailed(_ error: Error, changeCount: Int) {
+        // The regular poll timer provides backoff. Never replay a superseded change.
+        if (error as? MnevoError)?.retryable == true, captureRetryCount < 2,
+            lastCount == changeCount, clipboard.changeCount == changeCount
+        {
+            captureRetryCount += 1
+        } else {
+            captureRetryCount = 0
+        }
+        captureIssue = error.localizedDescription
+        updateHistoryStatus()
+    }
+
+    func invalidateCapture() {
+        captureGeneration += 1
+        captureRetryCount = 0
+        lastCount = clipboard.changeCount
+        if let pendingSave {
+            pendingSave.cancel()
+            self.pendingSave = nil
+            capturePending = false
         }
     }
 
@@ -68,7 +108,7 @@ extension AppDelegate {
     @objc func toggleRecording(_ sender: NSMenuItem) {
         guard !preview else { return }
         recording.toggle()
-        lastCount = clipboard.changeCount
+        invalidateCapture()
         sender.title = recording ? "Pause Recording" : "Resume Recording"
         updateRecordingPresentation()
         if knownEmptyHistory {

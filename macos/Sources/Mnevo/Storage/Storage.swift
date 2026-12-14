@@ -33,6 +33,12 @@ final class Storage {
         try json("prune-plan", id: Int64(limit), as: PrunePlan.self).deleteCount
     }
 
+    // Already accepted preferences must also apply to the next capture if startup pruning fails.
+    func restoreHistoryLimit(_ limit: Int) throws {
+        if limit >= 0 { historyLimit = limit }
+        try setHistoryLimit(limit)
+    }
+
     @discardableResult func setHistoryLimit(_ limit: Int) throws -> Int64 {
         let result = try json("prune", id: Int64(limit), as: PruneResult.self)
         historyLimit = limit
@@ -75,7 +81,8 @@ final class Storage {
 
     func setPinned(_ id: Int64, pinned: Bool) throws {
         let _: [String: String] = try json(
-            pinned ? "pin" : "unpin", id: id, as: [String: String].self)
+            pinned ? "pin" : "unpin-with-limit", id: id, query: String(historyLimit),
+            as: [String: String].self)
     }
 
     func rename(_ id: Int64, name: String) throws {
@@ -161,6 +168,9 @@ final class Storage {
     // MARK: - Core error conversion
 
     private func require(_ ok: Bool) throws {
-        guard ok else { throw MnevoError(message: String(cString: ck_error())) }
+        guard ok else {
+            throw MnevoError(
+                message: String(cString: ck_error()), retryable: ck_error_retryable() != 0)
+        }
     }
 }

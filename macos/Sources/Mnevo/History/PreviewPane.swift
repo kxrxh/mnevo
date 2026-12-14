@@ -7,6 +7,7 @@ final class PreviewPane: NSPanel {
     let scroll = NSScrollView()
     let details = NSTextField(wrappingLabelWithString: "")
 
+    private var iconRequest: UUID?
     var onEscape: (() -> Void)?
 
     // MARK: - Window lifecycle
@@ -115,7 +116,15 @@ final class PreviewPane: NSPanel {
         }
         text.scrollToBeginningOfDocument(nil)
 
-        updateDetails(entry: entry, info: info)
+        updateDetails(entry: entry, info: info, icon: nil)
+        let request = UUID()
+        iconRequest = request
+        if let source = info?.detail, !source.isEmpty {
+            SourceIcons.load(source) { [weak self] icon in
+                guard let self, self.iconRequest == request, let icon else { return }
+                self.updateDetails(entry: entry, info: info, icon: icon)
+            }
+        }
 
         let visibleFrame =
             parent.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? parent.frame
@@ -140,6 +149,7 @@ final class PreviewPane: NSPanel {
     }
 
     func dismiss() {
+        iconRequest = nil
         parent?.removeChildWindow(self)
         orderOut(nil)
 
@@ -151,7 +161,7 @@ final class PreviewPane: NSPanel {
 
     // MARK: - Compact source app metadata
 
-    private func updateDetails(entry: HistoryEntry, info: PreviewInfo?) {
+    private func updateDetails(entry: HistoryEntry, info: PreviewInfo?, icon: NSImage?) {
         let originalSizeText = ByteCountFormatter.string(
             fromByteCount: entry.rawBytes, countStyle: .file)
         let storedSizeText = ByteCountFormatter.string(
@@ -161,7 +171,7 @@ final class PreviewPane: NSPanel {
         let source = info?.detail ?? ""
         if !source.isEmpty {
             metadata.append(NSAttributedString(string: "\n"))
-            if let icon = sourceAppIcon(for: source) {
+            if let icon {
                 let attachment = NSTextAttachment()
                 attachment.image = icon
                 attachment.bounds = NSRect(x: 0, y: -2, width: 14, height: 14)
@@ -186,10 +196,33 @@ final class PreviewPane: NSPanel {
         details.attributedStringValue = metadata
     }
 
-    private func sourceAppIcon(for detail: String) -> NSImage? {
-        // Existing history stores the display name before dimensions, without a bundle identifier.
+}
+
+private enum SourceIcons {
+    private static let queue = DispatchQueue(label: "dev.kxrxh.mnevo.icons", qos: .utility)
+    private static let cache: NSCache<NSString, NSObject> = {
+        let cache = NSCache<NSString, NSObject>()
+        cache.countLimit = 32
+        return cache
+    }()
+
+    static func load(_ detail: String, completion: @escaping (NSImage?) -> Void) {
         let name = detail.components(separatedBy: " · ").first ?? ""
-        guard !name.isEmpty, !name.contains("/") else { return nil }
+        guard !name.isEmpty, !name.contains("/") else { return }
+        queue.async {
+            let key = name as NSString
+            let value: NSObject
+            if let cached = cache.object(forKey: key) {
+                value = cached
+            } else {
+                value = resolve(name) ?? NSNull()
+                cache.setObject(value, forKey: key)
+            }
+            DispatchQueue.main.async { completion(value as? NSImage) }
+        }
+    }
+
+    private static func resolve(_ name: String) -> NSImage? {
         if let app = NSWorkspace.shared.runningApplications.first(where: {
             $0.localizedName == name
         }),
@@ -214,7 +247,7 @@ final class PreviewPane: NSPanel {
         return nil
     }
 
-    private func bundleIcon(at url: URL) -> NSImage? {
+    private static func bundleIcon(at url: URL) -> NSImage? {
         // Read bundle resources directly: IconServices can block the preview for minutes.
         guard let bundle = Bundle(url: url) else { return nil }
         if let name = bundle.object(forInfoDictionaryKey: "CFBundleIconFile") as? String,

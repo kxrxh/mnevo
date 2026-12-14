@@ -45,6 +45,8 @@ extension AppDelegate {
         } else if !recording {
             message.stringValue =
                 rows.isEmpty ? "Paused · use More to resume" : "Paused · Return to copy"
+        } else if retentionIssue != nil {
+            message.stringValue = "History cleanup failed"
         } else if captureIssue != nil {
             message.stringValue = "Last copy wasn’t saved"
         } else if knownEmptyHistory {
@@ -57,7 +59,7 @@ extension AppDelegate {
         }
         if !historyLoadFailed {
             message.toolTip =
-                openShortcutIssue ?? (recording && !preview ? captureIssue : nil)
+                openShortcutIssue ?? retentionIssue ?? (recording && !preview ? captureIssue : nil)
                 ?? message.stringValue
         }
     }

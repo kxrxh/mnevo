@@ -48,11 +48,16 @@ final class AppDelegate: NSObject {
     var capturePending = false
     var captureGeneration = 0
     var shuttingDown = false
-    var restoring = false
+    var restoreID: UUID?
+    var restoring: Bool { restoreID != nil }
+    var captureRetryCount = 0
+    var pendingSave: DispatchWorkItem?
+    var refreshAfterEditing = false
+    var retentionIssue: String?
     var resultsReady = false
     var renderedQuery: String?
     var renderedCursor: HistoryCursor?
-    var copyAfterSearch = false
+    var copyAfterSearch: Int?
     var cursor: HistoryCursor?
     var nextCursor: HistoryCursor?
     var pendingHistoryPoint: NSPoint?

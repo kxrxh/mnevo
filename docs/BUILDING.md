@@ -64,11 +64,13 @@ After startup, storage work runs on `storageQueue`; AppKit updates return to the
 
 Update checks run only when requested, using GitHub’s latest-release endpoint. Homebrew updates run separately from storage and capture work. A restart helper waits for the old PID to exit, so the existing shutdown path finishes queued saves and closes storage before Launch Services opens the new app.
 
-Clipboard acquisition and preview generation run on a separate serial `captureQueue`, using an independent native pasteboard reference. Only one capture is in flight through its save; clearing history cancels earlier acquisitions. Capture and retention cleanup commit in the same transaction.
+Clipboard acquisition and preview generation run on a separate serial `captureQueue`, using an independent native pasteboard reference. Pausing or clearing history invalidates pending reads and cancels queued saves. A save already executing can finish. Transient errors allow two retries while the pasteboard and recording state stay unchanged. Capture and retention cleanup commit in the same transaction.
 
-The database lives at `~/Library/Application Support/Mnevo/history.sqlite`. Only the current schema is supported; older development schemas are not migrated. Preserve the C ABI and stored format identifiers when changing storage. Original clipboard formats stay lossless; thumbnails and preview content have separate limits.
+The database lives at `~/Library/Application Support/Mnevo/history.sqlite`. On first open, the previous unversioned release schema gains a search document map and searchable file URLs in one transaction. Other development schemas remain unsupported. Preserve the C ABI and stored format identifiers when changing storage. Original clipboard formats stay lossless. Thumbnails and preview content have separate limits.
 
-Pins and custom names are metadata; naming never changes the original clipboard bytes. History pages sort by pin status and capture ID, and return a cursor containing both values. Keep that cursor intact when requesting the next page. Pinned items sit outside the history limit and survive Clear History; explicit deletion still removes them.
+New text captures use search documents of at most 256 KiB of body text each. Prefixes can match across documents, file URLs and the custom name of a single clip. Search relies on documents being inserted in capture order. Clear History and Free Up Space merge both full-text indexes to remove deleted terms. This does not erase filesystem snapshots or backups.
+
+Pins and custom names are metadata. Naming never changes the original clipboard bytes. History pages sort by pin status and capture ID, and return a cursor containing both values. Keep that cursor intact when requesting the next page. Pinned items sit outside the history limit and survive Clear History. Unpinning immediately reapplies the limit in the same transaction, so an older clip can be removed.
 
 Storage uses rollback journaling (`DELETE`) with `synchronous=EXTRA`, chosen for faster image captures in a 100k-entry text/PNG benchmark on macOS. Existing WAL databases are converted by SQLite when opened.
 

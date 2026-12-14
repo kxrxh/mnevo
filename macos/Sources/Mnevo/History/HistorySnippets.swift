@@ -17,13 +17,22 @@ extension AppDelegate {
 
     @objc func togglePinSelected(_ sender: Any?) {
         guard let entry = entryForAction(sender) else { return }
+        if entry.pinned && settings.historyLimit > 0 {
+            let alert = NSAlert()
+            alert.messageText = "Unpin this item?"
+            alert.informativeText =
+                "If history is full, the oldest unpinned item will be deleted. That could be this item."
+            alert.addButton(withTitle: "Cancel")
+            alert.addButton(withTitle: "Unpin")
+            guard alert.runModal() == .alertSecondButtonReturn else { return }
+        }
         updateSnippet(entry.id) { try $0.setPinned(entry.id, pinned: !entry.pinned) }
     }
 
     @objc func renameSelected(_ sender: Any?) {
         guard let entry = entryForAction(sender) else { return }
         closePreview()
-        copyAfterSearch = false
+        copyAfterSearch = nil
         let editor = SnippetNameSheet(name: entry.customTitle ?? "")
         snippetEditor = editor
         refreshHistoryControls()
@@ -32,6 +41,10 @@ extension AppDelegate {
             self.snippetEditor = nil
             self.refreshHistoryControls()
             self.panel.makeFirstResponder(self.table)
+            if self.refreshAfterEditing {
+                self.refreshAfterEditing = false
+                self.reload(immediate: true, selecting: entry.id)
+            }
             guard let name else { return }
             self.updateSnippet(entry.id) { try $0.rename(entry.id, name: name) }
         }
@@ -39,7 +52,7 @@ extension AppDelegate {
 
     private func updateSnippet(_ id: Int64, change: @escaping (Storage) throws -> Void) {
         guard beginStorageWork("Saving snippet…") else { return }
-        copyAfterSearch = false
+        copyAfterSearch = nil
         storageQueue.async { [self] in
             let result = Result { try change(storage) }
             DispatchQueue.main.async { [self] in

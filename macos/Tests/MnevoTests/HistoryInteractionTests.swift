@@ -4,6 +4,64 @@ import XCTest
 @testable import Mnevo
 
 final class HistoryInteractionTests: AppKitTestCase {
+    func testDeferredCopyUsesOriginalClipboardVersionAndDismissalCancelsRestore() throws {
+        let board = NSPasteboard.withUniqueName()
+        let controller = AppDelegate(clipboard: board)
+        defer { finishClipboardWork(controller, board: board) }
+        controller.storage = try Storage(path: ":memory:")
+        try controller.storage.save(
+            ClipboardCapture(
+                title: "orchard", kind: "Text",
+                formats: [
+                    ClipboardFormat(
+                        item: 0, kind: "public.utf8-plain-text", data: Data("orchard".utf8))
+                ]))
+        controller.setupWindow()
+        board.setString("initial", forType: .string)
+        controller.lastCount = board.changeCount
+        let gate = DispatchSemaphore(value: 0)
+        controller.storageQueue.async { gate.wait() }
+        defer { gate.signal() }
+        controller.search.stringValue = "orch"
+        controller.searchChanged(nil)
+        controller.copySelected(nil)
+        XCTAssertEqual(controller.copyAfterSearch, board.changeCount)
+        board.clearContents()
+        board.setString("new user copy", forType: .string)
+        gate.signal()
+        try require(pump(until: { controller.resultsReady && !controller.restoring }, timeout: 3))
+        XCTAssertEqual(board.string(forType: .string), "new user copy")
+        controller.poll()
+        try require(pump(until: { !controller.capturePending }, timeout: 3))
+        XCTAssertEqual(
+            try controller.storageQueue.sync {
+                try controller.storage.page(query: "").entries.first?.title
+            }, "new user copy")
+
+        for deactivate in [false, true] {
+            controller.panel.orderFront(nil)
+            controller.reload(immediate: true)
+            try require(pump(until: { controller.resultsReady }, timeout: 3))
+            let block = DispatchSemaphore(value: 0)
+            controller.storageQueue.async { block.wait() }
+            controller.copySelected(nil)
+            XCTAssertTrue(controller.restoring)
+            if deactivate {
+                controller.applicationDidResignActive(
+                    Notification(name: NSApplication.didResignActiveNotification))
+            } else {
+                controller.panel.cancelOperation(nil)
+            }
+            block.signal()
+            controller.storageQueue.sync {}
+            let drained = expectation(description: "restore callback")
+            DispatchQueue.main.async { drained.fulfill() }
+            wait(for: [drained], timeout: 2)
+            XCTAssertFalse(controller.restoring)
+            XCTAssertEqual(board.string(forType: .string), "new user copy")
+        }
+    }
+
     func testPendingCopyPreservesAndRecordsNewerClipboardWrite() throws {
         let board = NSPasteboard.withUniqueName()
         board.setString("original clipboard", forType: .string)

@@ -151,3 +151,92 @@ fn compact_reclaims_deleted_disk_space_and_preserves_remaining_history() {
     }
     std::fs::remove_file(path).unwrap();
 }
+
+#[test]
+fn clear_and_compact_discard_deleted_terms_while_preserving_pins() {
+    let mut store = store();
+    let kept = insert(&mut store, "keep", b"orchard");
+    store.rename(kept, "favourite").unwrap();
+    for i in 0..10 {
+        let id = insert(&mut store, "remove", format!("removedword{i}").as_bytes());
+        store.rename(id, &format!("removedname{i}")).unwrap();
+        store.set_pinned(id, false).unwrap();
+    }
+    store.clear().unwrap();
+    for compact in [false, true] {
+        if compact {
+            let id = insert(&mut store, "remove", b"removedword");
+            store.rename(id, "removedname").unwrap();
+            store.delete(id).unwrap();
+            store.compact().unwrap();
+        }
+        for table in ["search_data", "snippet_names_data"] {
+            let sql = format!(
+                "SELECT count(*) FROM {table} WHERE instr(block,cast('removed' as blob)) > 0"
+            );
+            let hits: i64 = store.db.query_row(&sql, [], |r| r.get(0)).unwrap();
+            assert_eq!(hits, 0, "{table}, compact={compact}");
+        }
+        assert_eq!(store.list("orchard", 0).unwrap()[0].id, kept);
+        assert_eq!(store.list("favourite", 0).unwrap()[0].id, kept);
+    }
+}
+
+#[test]
+fn pending_delete_and_missing_digest_target_cannot_destroy_pin() {
+    let mut store = store();
+    let id = insert(&mut store, "keep", b"same");
+    store.rename(id, "pinned").unwrap();
+    store.begin("duplicate", "Text").unwrap();
+    store.add(0, "public.utf8-plain-text", b"same").unwrap();
+    let pending = store.pending.as_ref().unwrap().id;
+    assert!(store.delete(pending).is_err());
+    assert!(store.delete(id).is_err());
+    store
+        .db
+        .execute("DELETE FROM clips WHERE id=?1", [pending])
+        .unwrap();
+    assert!(store.commit().is_err());
+    store.abort().unwrap();
+    assert_eq!(store.list("pinned", 0).unwrap()[0].id, id);
+}
+
+#[test]
+fn unpin_applies_retention_atomically() {
+    let mut store = store();
+    let old = insert(&mut store, "old", b"old");
+    store.set_pinned(old, true).unwrap();
+    let new = insert(&mut store, "new", b"new");
+    store
+        .db
+        .execute_batch(
+            "CREATE TRIGGER block BEFORE DELETE ON clips BEGIN SELECT RAISE(FAIL,'blocked'); END;",
+        )
+        .unwrap();
+    assert!(store.set_pinned_with_limit(old, false, 1).is_err());
+    assert!(store.list("", 0).unwrap()[0].pinned);
+    store.db.execute_batch("DROP TRIGGER block").unwrap();
+    store.set_pinned_with_limit(old, false, 1).unwrap();
+    let rows = store.list("", 0).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].id, new);
+}
+
+#[test]
+fn cleanup_removes_terms_even_when_the_index_has_one_segment() {
+    let mut store = store();
+    let keep = insert(&mut store, "keep", b"keep");
+    store.set_pinned(keep, true).unwrap();
+    insert(&mut store, "remove", b"removedword");
+    store.compact().unwrap();
+    store.clear().unwrap();
+    let hits: i64 = store
+        .db
+        .query_row(
+            "SELECT count(*) FROM search_data WHERE instr(block,cast('removedword' as blob)) > 0",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(hits, 0);
+}

@@ -81,7 +81,7 @@ extension AppDelegate: NSApplicationDelegate {
     }
 
     func applicationDidResignActive(_ notification: Notification) {
-        copyAfterSearch = false
+        cancelCopy()
         closePreview()
         releaseThumbnails()
     }
@@ -90,6 +90,7 @@ extension AppDelegate: NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         shuttingDown = true
+        cancelCopy()
         timer?.invalidate()
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         pendingSearch?.cancel()

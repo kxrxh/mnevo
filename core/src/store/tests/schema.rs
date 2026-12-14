@@ -63,3 +63,50 @@ fn opens_wal_history_with_durable_rollback_without_losing_formats() {
     }
     std::fs::remove_file(path).unwrap();
 }
+
+#[test]
+fn existing_history_upgrades_file_search_once_without_replacing_clips() {
+    let path = std::env::temp_dir().join(format!(
+        "mnevo-upgrade-{}-{}.sqlite",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let file = b"file:///tmp/second%20orchard.jpg";
+    {
+        let store = Store::open(&path).unwrap();
+        store
+            .db
+            .execute_batch(
+                "DROP TABLE search_docs;
+            CREATE TRIGGER delete_search BEFORE DELETE ON reps BEGIN
+                DELETE FROM search WHERE rowid=old.id;
+            END;
+            PRAGMA user_version=0;
+            INSERT INTO clips(id,title,kind,pinned) VALUES(5,'note','Files',1);
+            INSERT INTO reps VALUES(9,5,0,'public.utf8-plain-text',0,3,x'746561');
+            INSERT INTO search(rowid,title,body) VALUES(9,'note','tea'),(10,'note','');",
+            )
+            .unwrap();
+        store
+            .db
+            .execute(
+                "INSERT INTO reps VALUES(10,5,1,'public.file-url',0,length(?1),?1)",
+                [file.as_slice()],
+            )
+            .unwrap();
+    }
+    for _ in 0..2 {
+        let store = Store::open(&path).unwrap();
+        for word in ["tea", "orchard", "tea orchard"] {
+            let hits = store.list(word, 0).unwrap();
+            assert_eq!(hits.len(), 1);
+            assert_eq!(hits[0].id, 5);
+            assert!(hits[0].pinned);
+        }
+        assert_eq!(store.read(5, 1, "public.file-url").unwrap(), file);
+    }
+    std::fs::remove_file(path).unwrap();
+}

@@ -17,12 +17,12 @@ extension AppDelegate {
     func clearRecordedHistory() {
         guard beginStorageWork("Clearing history…") else { return }
         // A pre-clear acquisition must not save later or be retried from the current clipboard.
-        captureGeneration += 1
-        lastCount = clipboard.changeCount
+        invalidateCapture()
         storageQueue.async { [self] in
             do {
                 _ = try storage.json("clear", as: [String: String].self)
                 DispatchQueue.main.async {
+                    self.retentionIssue = nil
                     self.images.removeAllObjects()
                     self.cursor = nil
                     self.reload()
@@ -37,8 +37,14 @@ extension AppDelegate {
     func configureHistoryLimit(_ limit: Int) {
         guard let storage else { return }
         storageQueue.async { [weak self] in
-            do { try storage.setHistoryLimit(limit) } catch {
-                DispatchQueue.main.async { self?.message.stringValue = error.localizedDescription }
+            let result = Result { try storage.restoreHistoryLimit(limit) }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                switch result {
+                case .success: self.retentionIssue = nil
+                case .failure(let error): self.retentionIssue = error.localizedDescription
+                }
+                self.updateHistoryStatus()
             }
         }
     }
@@ -123,6 +129,7 @@ extension AppDelegate {
                 switch result {
                 case .failure(let error): finishStorageWork(error: error)
                 case .success:
+                    retentionIssue = nil
                     settings.historyLimit = limit
                     settingsStore?.save(settings)
                     settingsWindow?.update(settings)

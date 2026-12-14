@@ -10,6 +10,7 @@ void ck_close(void *store);
 
 /* Borrowed error text: copy it on the calling thread before the next failure. */
 const char *ck_error(void);
+int32_t ck_error_retryable(void);
 
 /* Save one clipboard change atomically. Abort a failed capture before retrying. */
 int32_t ck_begin(void *store, const char *title, const char *kind);

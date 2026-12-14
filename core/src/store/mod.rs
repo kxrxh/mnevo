@@ -5,6 +5,7 @@ use sha2::Sha256;
 
 mod capture;
 mod history;
+mod index;
 mod maintenance;
 mod payload;
 mod previews;

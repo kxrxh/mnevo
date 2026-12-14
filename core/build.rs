@@ -10,12 +10,14 @@ fn main() -> Result<(), Box<dyn Error>> {
     let database = Connection::open_in_memory()?;
     execute_script(&database, Path::new("sql/schema.sql"))?;
     validate_queries(&database, Path::new("sql/queries"))?;
+    execute_script(&database, Path::new("sql/scripts/upgrade/documents.sql"))?;
 
     execute_script(&database, Path::new("sql/scripts/capture/begin.sql"))?;
     execute_script(&database, Path::new("sql/scripts/capture/abort.sql"))?;
     execute_script(&database, Path::new("sql/scripts/capture/begin.sql"))?;
     execute_script(&database, Path::new("sql/scripts/capture/commit.sql"))?;
 
+    execute_script(&database, Path::new("sql/scripts/maintenance/optimize.sql"))?;
     execute_script(&database, Path::new("sql/scripts/maintenance/vacuum.sql"))?;
     Ok(())
 }

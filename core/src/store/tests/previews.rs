@@ -51,3 +51,34 @@ fn thumbnail_is_loaded_without_original_payload() {
 
     assert_eq!(store.thumbnail(id).unwrap(), b"small thumbnail");
 }
+
+#[test]
+fn display_reads_reject_corrupt_or_oversized_assets() {
+    let mut store = store();
+    store.begin("test", "Image").unwrap();
+    store.add(0, "public.png", b"test").unwrap();
+    store.set_thumbnail(b"small").unwrap();
+    store.set_preview("image", "", b"image").unwrap();
+    let id = store.commit().unwrap();
+    for value in ["zeroblob(131073)", "'text'"] {
+        store
+            .db
+            .execute(&format!("UPDATE thumbnails SET data={value}"), [])
+            .unwrap();
+        assert!(store.thumbnail(id).is_err());
+    }
+    for change in [
+        "data=zeroblob(4194305)",
+        "data='wrong'",
+        "kind='unknown',data=x'01'",
+        "kind='image',codec=1",
+        "kind='text',codec=0,data=zeroblob(65537)",
+        "codec=1,data=zeroblob(131073)",
+    ] {
+        store
+            .db
+            .execute(&format!("UPDATE previews SET {change}"), [])
+            .unwrap();
+        assert!(store.preview(id).is_err(), "{change}");
+    }
+}

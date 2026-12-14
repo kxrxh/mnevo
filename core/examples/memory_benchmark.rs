@@ -1,5 +1,5 @@
 //! Run save and read as separate release processes under `/usr/bin/time -l`.
-//! Usage: memory_benchmark save|read DATABASE random|repeat KIND [BYTES]
+//! Usage: memory_benchmark save|read DATABASE random|repeat|distinct KIND [BYTES]
 use std::{fs::OpenOptions, path::Path, time::Instant};
 
 use mnevo_core::{Store, MAX_REPRESENTATION};
@@ -10,10 +10,16 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const TITLE: &str = "Mnevo large-payload memory benchmark";
 const SEED: u64 = 0x4d6e_6576_6f20_2026;
 const REPEAT: &[u8] = b"Clipboard text: project notes, code snippets and daily tasks.\n";
-const USAGE: &str = "usage: memory_benchmark save|read DATABASE random|repeat KIND [BYTES]";
+const USAGE: &str =
+    "usage: memory_benchmark save|read DATABASE random|repeat|distinct KIND [BYTES]";
 
 fn fill_fixture(bytes: &mut [u8], pattern: &str, offset: usize, state: &mut u64) {
-    if pattern == "repeat" {
+    if pattern == "distinct" {
+        for (index, chunk) in bytes.chunks_mut(8).enumerate() {
+            let word = format!("{:07x} ", offset / 8 + index);
+            chunk.copy_from_slice(&word.as_bytes()[..chunk.len()]);
+        }
+    } else if pattern == "repeat" {
         for (index, byte) in bytes.iter_mut().enumerate() {
             *byte = REPEAT[(offset + index) % REPEAT.len()];
         }
@@ -41,7 +47,8 @@ fn main() -> Result<()> {
         .map(|value| value.parse::<usize>())
         .transpose()?
         .unwrap_or(MAX_REPRESENTATION);
-    if !matches!(operation, "save" | "read") || !matches!(pattern, "random" | "repeat") {
+    if !matches!(operation, "save" | "read") || !matches!(pattern, "random" | "repeat" | "distinct")
+    {
         return Err(USAGE.into());
     }
     if !(1..=MAX_REPRESENTATION).contains(&size) || kind.is_empty() || kind.len() > 256 {

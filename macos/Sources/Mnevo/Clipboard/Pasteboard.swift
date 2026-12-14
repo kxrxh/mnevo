@@ -59,7 +59,8 @@ private struct CaptureItem {
 
 private func requirePasteboardSuccess(_ status: OSStatus) throws {
     guard status == noErr else {
-        throw MnevoError(message: "Could not read the clipboard (macOS error \(status)).")
+        throw MnevoError(
+            message: "Could not read the clipboard (macOS error \(status)).", retryable: true)
     }
 }
 
@@ -99,10 +100,12 @@ private func captureOriginalFormats(_ board: Pasteboard, items: [CaptureItem]) t
                 board, item.id, sourceType as CFString, &bytes)
             guard status == noErr else {
                 throw MnevoError(
-                    message: "Could not read clipboard format \(type) (macOS error \(status)).")
+                    message: "Could not read clipboard format \(type) (macOS error \(status)).",
+                    retryable: true)
             }
             guard let bytes else {
-                throw MnevoError(message: "Clipboard changed before capture finished.")
+                throw MnevoError(
+                    message: "Clipboard changed before capture finished.", retryable: true)
             }
             var data = bytes as Data
             guard data.count <= 64 * 1024 * 1024 else {

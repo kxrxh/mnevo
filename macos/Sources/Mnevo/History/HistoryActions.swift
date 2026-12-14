@@ -17,7 +17,18 @@ extension AppDelegate {
 
     // MARK: - Restore the selection to the clipboard
 
+    func cancelCopy() {
+        copyAfterSearch = nil
+        guard restoring else { return }
+        restoreID = nil
+        updateHistoryStatus()
+    }
+
     @objc func copySelected(_ sender: Any?) {
+        copySelection(changeCount: clipboard.changeCount)
+    }
+
+    func copySelection(changeCount: Int) {
         guard !restoring, !storageOperationPending, snippetEditor == nil, panel.attachedSheet == nil
         else { return }
         if historyLoadFailed {
@@ -25,23 +36,24 @@ extension AppDelegate {
             return
         }
         guard resultsReady && renderedQuery == search.stringValue && renderedCursor == cursor else {
-            copyAfterSearch = true
+            copyAfterSearch = changeCount
             reload(immediate: true)
             return
         }
         guard rows.indices.contains(table.selectedRow) else { return }
         let entryID = rows[table.selectedRow].id
-        let changeCount = clipboard.changeCount
 
-        restoring = true
+        let requestID = UUID()
+        restoreID = requestID
         refreshHistoryControls()
         message.stringValue = "Copying…"
 
         storageQueue.async { [self] in
             let result = Result { try storage.load(entryID) }
             DispatchQueue.main.async { [self] in
+                guard restoreID == requestID else { return }
                 defer {
-                    restoring = false
+                    restoreID = nil
                     refreshHistoryControls()
                 }
                 guard clipboard.changeCount == changeCount else {
@@ -53,6 +65,7 @@ extension AppDelegate {
                 do {
                     let formats = try result.get()
                     try restore(formats, to: clipboard)
+                    captureRetryCount = 0
                     lastCount = clipboard.changeCount
                     captureIssue = nil
                     panel.orderOut(nil)

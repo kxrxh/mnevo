@@ -72,9 +72,14 @@ extension AppDelegate: NSSearchFieldDelegate {
                 byExtendingSelection: false)
         }
         updateHistoryStatus()
-        if copyAfterSearch {
-            copyAfterSearch = false
-            copySelected(nil)
+        if let originalCount = copyAfterSearch {
+            copyAfterSearch = nil
+            guard originalCount == clipboard.changeCount else {
+                message.stringValue = "Clipboard changed — copy cancelled"
+                message.toolTip = message.stringValue
+                return
+            }
+            copySelection(changeCount: originalCount)
         }
     }
 
@@ -83,7 +88,7 @@ extension AppDelegate: NSSearchFieldDelegate {
     func showHistoryLoadError(_ error: Error) {
         rows = []
         resultsReady = false
-        copyAfterSearch = false
+        copyAfterSearch = nil
         hasMore = false
         nextCursor = nil
         historyLoadFailed = true
@@ -103,7 +108,7 @@ extension AppDelegate: NSSearchFieldDelegate {
             search.stringValue = ""
             cursor = nil
         }
-        copyAfterSearch = false
+        copyAfterSearch = nil
         reload(immediate: true)
     }
 
@@ -111,7 +116,7 @@ extension AppDelegate: NSSearchFieldDelegate {
 
     @objc func searchChanged(_ sender: Any?) {
         guard search.stringValue != requestedQuery else { return }
-        copyAfterSearch = false
+        copyAfterSearch = nil
         cursor = nil
         reload()
     }

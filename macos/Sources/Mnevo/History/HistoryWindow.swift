@@ -12,7 +12,7 @@ extension AppDelegate {
         panel.contentView = surface
         let content = surface.content
         (panel as? HistoryPanel)?.onHide = { [weak self] in
-            self?.copyAfterSearch = false
+            self?.cancelCopy()
             self?.closePreview()
             self?.releaseThumbnails()
             self?.snippetEditor?.cancel(nil)
@@ -220,7 +220,7 @@ extension AppDelegate {
     func showHistory(at point: NSPoint?) {
         guard !focusModalWindow() else { return }
 
-        copyAfterSearch = false
+        copyAfterSearch = nil
         pendingHistoryPoint = point
 
         if let point, let visible = historyScreen(at: point)?.visibleFrame {
