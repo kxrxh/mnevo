@@ -34,6 +34,7 @@ final class SettingsModelTests: AppKitTestCase {
         chosen.hoverDelay = 3
         chosen.showMenuBarIcon = false
         chosen.openHistoryOnLaunch = false
+        chosen.pasteOnSelect = true
         chosen.historyLimits = HistoryLimits(items: 250, megabytes: 300, days: 45)
         let store = SettingsStore(defaults: defaults)
         store.save(chosen)
@@ -52,6 +53,7 @@ final class SettingsModelTests: AppKitTestCase {
             Data("{\"theme\":\"light\",\"fontSize\":\"broken\",\"hoverDelay\":4}".utf8),
             forKey: SettingsStore.storageKey)
         let partial = SettingsStore(defaults: defaults).value
+        XCTAssertFalse(partial.pasteOnSelect)
         try require(
             partial.theme == .light && partial.hoverDelay == 4 && partial.fontSize == 14,
             "One invalid or missing field must not discard other stored choices")

@@ -22,8 +22,7 @@ extension SettingsWindowController {
         recorder.onRecording = { [weak self] active in self?.onRecordingChanged?(active) }
         switch key {
         case "open":
-            recorder.toolTip =
-                "Open history, choose an item to copy, then paste with ⌘V. Click to change this shortcut."
+            recorder.toolTip = "Open clipboard history. Click to change this shortcut."
         default:
             recorder.toolTip = "Delete the selected history item. Click to change this shortcut."
         }
@@ -96,6 +95,14 @@ extension SettingsWindowController {
                 ]),
                 separator(),
                 group([
+                    heading("Selection"),
+                    checkbox("Paste automatically on selection", key: "pasteOnSelect"),
+                    label(
+                        "Click an item or press Return or ⌘1–9 to paste it into the previous app. Allow Mnevo in System Settings → Privacy & Security → Accessibility.",
+                        secondary: true),
+                ]),
+                separator(),
+                group([
                     heading("Shortcuts"),
                     label(
                         "Click a shortcut, then press new keys. Escape cancels.", secondary: true),
@@ -150,6 +157,7 @@ extension SettingsWindowController {
         checkboxes["showThumbnails"]?.state = settings.showThumbnails ? .on : .off
         checkboxes["showMenuBarIcon"]?.state = settings.showMenuBarIcon ? .on : .off
         checkboxes["openHistoryOnLaunch"]?.state = settings.openHistoryOnLaunch ? .on : .off
+        checkboxes["pasteOnSelect"]?.state = settings.pasteOnSelect ? .on : .off
         checkboxes["launchAtLogin"]?.state =
             launchAtLoginNeedsApproval ? .mixed : (launchAtLoginEnabled ? .on : .off)
         checkboxes["launchAtLogin"]?.isEnabled = launchAtLoginCanChange

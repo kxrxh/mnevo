@@ -20,11 +20,19 @@ extension AppDelegate {
         newest.isEnabled = resultsReady && cursor != nil && !storageOperationPending && !restoring
         older.isEnabled = resultsReady && hasMore && !storageOperationPending && !restoring
         clearButton?.isEnabled = !storageOperationPending && !restoring && !knownEmptyHistory
-        table.isEnabled =
-            resultsReady && !storageOperationPending && !restoring && snippetEditor == nil
+        // The empty list still receives navigation and search keys while a page loads.
+        table.isEnabled = !storageOperationPending && !restoring && snippetEditor == nil
     }
 
     // MARK: - Status message priority
+
+    private var selectionHint: String {
+        guard settings.pasteOnSelect, previousApp != nil else {
+            return "Return to copy · ⌘V to paste"
+        }
+        return pasteShortcut.hasAccess()
+            ? "Return to paste" : "Copy only · Allow Accessibility to paste"
+    }
 
     func updateHistoryStatus() {
         refreshHistoryControls()
@@ -44,7 +52,7 @@ extension AppDelegate {
             message.stringValue = "Open shortcut unavailable · ⌘, for settings"
         } else if !recording {
             message.stringValue =
-                rows.isEmpty ? "Paused · use More to resume" : "Paused · Return to copy"
+                rows.isEmpty ? "Paused · use More to resume" : "Paused · \(selectionHint)"
         } else if retentionIssue != nil {
             message.stringValue = "History cleanup failed"
         } else if captureIssue != nil {
@@ -55,7 +63,7 @@ extension AppDelegate {
         } else if rows.isEmpty {
             message.stringValue = cursor != nil ? "Use Newest to go back" : "Try another search"
         } else {
-            message.stringValue = "Return to copy · ⌘V to paste"
+            message.stringValue = selectionHint
         }
         if !historyLoadFailed {
             message.toolTip =

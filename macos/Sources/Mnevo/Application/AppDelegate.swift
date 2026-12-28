@@ -59,6 +59,7 @@ final class AppDelegate: NSObject {
     var renderedQuery: String?
     var renderedCursor: HistoryCursor?
     var copyAfterSearch: Int?
+    var pendingHistoryRow = 0
     var cursor: HistoryCursor?
     var nextCursor: HistoryCursor?
     var pendingHistoryPoint: NSPoint?
@@ -67,6 +68,7 @@ final class AppDelegate: NSObject {
     var pendingSearch: DispatchWorkItem?
     var generation = 0
     var previousApp: NSRunningApplication?
+    var pasteShortcut = PasteShortcut()
 
     // MARK: - Thumbnail cache
 

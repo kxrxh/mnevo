@@ -18,6 +18,7 @@ struct AppSettings: Codable, Equatable {
 
     var showMenuBarIcon = true
     var openHistoryOnLaunch = true
+    var pasteOnSelect = false
     var historyLimits = HistoryLimits()
 
     var openShortcut: KeyboardShortcut? = KeyboardShortcut(
@@ -43,8 +44,8 @@ struct AppSettings: Codable, Equatable {
     // MARK: - Persistence
 
     private enum CodingKeys: String, CodingKey {
-        case showMenuBarIcon, openHistoryOnLaunch, historyLimit, historyMegabytes, historyDays,
-            openShortcut,
+        case showMenuBarIcon, openHistoryOnLaunch, pasteOnSelect, historyLimit, historyMegabytes,
+            historyDays, openShortcut,
             deleteShortcut, theme, surface, useCustomBackground, backgroundHex, accentHex, opacity,
             cornerRadius, popupWidth, fontSize, showThumbnails, hoverPreview, hoverDelay
     }
@@ -64,6 +65,7 @@ struct AppSettings: Codable, Equatable {
 
         showMenuBarIcon = field(.showMenuBarIcon, showMenuBarIcon)
         openHistoryOnLaunch = field(.openHistoryOnLaunch, openHistoryOnLaunch)
+        pasteOnSelect = field(.pasteOnSelect, pasteOnSelect)
         historyLimits.items = field(.historyLimit, 0)
         historyLimits.megabytes = field(.historyMegabytes, 0)
         historyLimits.days = field(.historyDays, 0)
@@ -87,6 +89,7 @@ struct AppSettings: Codable, Equatable {
         var fields = encoder.container(keyedBy: CodingKeys.self)
         try fields.encode(showMenuBarIcon, forKey: .showMenuBarIcon)
         try fields.encode(openHistoryOnLaunch, forKey: .openHistoryOnLaunch)
+        try fields.encode(pasteOnSelect, forKey: .pasteOnSelect)
         try fields.encode(historyLimits.items, forKey: .historyLimit)
         try fields.encode(historyLimits.megabytes, forKey: .historyMegabytes)
         try fields.encode(historyLimits.days, forKey: .historyDays)

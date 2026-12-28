@@ -1,6 +1,6 @@
 <img src="docs/images/banner.webp" width="1280" alt="Mnevo — Clipboard history for macOS">
 
-Press **⌘⇧V** to open clipboard history at your pointer. Type to search, press **Return** to copy a result, then paste with **⌘V**.
+Press **⌘⇧V** to open clipboard history at your pointer. Type to search or use **↑** and **↓** to browse. Press **Return** to copy a result, then paste with **⌘V**.
 
 [Download Mnevo](https://github.com/kxrxh/mnevo/releases/latest) · Apple Silicon · macOS 13 or later
 
@@ -14,7 +14,9 @@ For updates, choose **More → Help & Updates → Check for Updates**. Mnevo dow
 
 ## Using history
 
-- Press **↓** to browse results or **⌘1–9** to copy a numbered item.
+- The first result is already selected. Press **↓** once to reach the second. You can start typing at any time to search.
+- Click an item, press **Return** or use **⌘1–9** to copy a numbered item.
+- To paste directly into the previous app, turn on **Settings → General → Paste automatically on selection**. Allow Mnevo in **System Settings → Privacy & Security → Accessibility**. Without access, Mnevo still copies the item. Browsing and hovering never paste.
 - Hover over an item to preview it. Change the delay or turn previews off in **Settings → General**.
 - Right-click an item to pin it to the top. Giving it a snippet name also pins it.
 - Right-click the menu-bar icon and choose **Pause Recording** to stop saving new copies.

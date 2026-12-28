@@ -4,6 +4,118 @@ import XCTest
 @testable import Mnevo
 
 final class HistoryInteractionTests: AppKitTestCase {
+    func testImmediateDownAndReturnPasteSecondItemOnceAfterActivation() throws {
+        let board = NSPasteboard.withUniqueName()
+        let controller = AppDelegate(clipboard: board)
+        defer { finishClipboardWork(controller, board: board) }
+        controller.storage = try Storage(path: ":memory:")
+        try controller.storage.saveText("second")
+        try controller.storage.saveText("first")
+        controller.settings.pasteOnSelect = true
+        controller.setupWindow()
+        var focusChecks = 0
+        var events: [CGEvent] = []
+        controller.pasteShortcut.hasAccess = { true }
+        controller.pasteShortcut.frontmostApplication = {
+            focusChecks += 1
+            return focusChecks == 1 ? nil : .current
+        }
+        controller.pasteShortcut.post = { event, pid in
+            XCTAssertEqual(pid, NSRunningApplication.current.processIdentifier)
+            XCTAssertEqual(board.string(forType: .string), "second")
+            XCTAssertEqual(event.flags, .maskCommand)
+            XCTAssertEqual(event.getIntegerValueField(.keyboardEventKeycode), 9)
+            events.append(event)
+        }
+
+        controller.showHistory(nil)
+        controller.previousApp = .current
+        try press(125, "\u{F701}", in: controller)
+        try press(36, "\r", in: controller)
+        try require(pump(until: { events.count >= 2 }, timeout: 5), "Paste did not arrive")
+        XCTAssertFalse(controller.panel.isVisible)
+        XCTAssertEqual(focusChecks, 2)
+        XCTAssertEqual(events.map(\.type), [.keyDown, .keyUp])
+    }
+
+    func testPasteRequiresAccessAndUnchangedClipboard() throws {
+        let board = NSPasteboard.withUniqueName()
+        let controller = AppDelegate(clipboard: board)
+        defer { finishClipboardWork(controller, board: board) }
+        controller.storage = try Storage(path: ":memory:")
+        try controller.storage.saveText("chosen")
+        controller.setupWindow()
+        controller.previousApp = .current
+        controller.pasteShortcut.post = { _, _ in XCTFail("Unexpected paste") }
+        for scenario in ["disabled", "denied", "changed"] {
+            controller.settings.pasteOnSelect = scenario != "disabled"
+            controller.pasteShortcut.hasAccess = { scenario != "denied" }
+            controller.pasteShortcut.frontmostApplication = { .current }
+            controller.reload(immediate: true)
+            try require(pump(until: { controller.resultsReady }, timeout: 5))
+            if scenario == "denied" {
+                XCTAssertTrue(controller.message.stringValue.contains("Accessibility"))
+            }
+            let copied = expectation(description: scenario)
+            controller.copySelected(nil)
+            controller.storageQueue.sync {}
+            DispatchQueue.main.async {
+                XCTAssertEqual(board.string(forType: .string), "chosen")
+                if scenario == "changed" {
+                    board.clearContents()
+                    board.setString("new copy", forType: .string)
+                }
+                DispatchQueue.main.async { copied.fulfill() }
+            }
+            wait(for: [copied], timeout: 5)
+        }
+    }
+
+    private func press(_ code: UInt16, _ characters: String, in controller: AppDelegate) throws {
+        let panel = try XCTUnwrap(controller.panel)
+        let event = try XCTUnwrap(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                windowNumber: panel.windowNumber, context: nil, characters: characters,
+                charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code))
+        panel.sendEvent(event)
+    }
+
+    func testHistoryOpensOnListAndTypingSearchesAfterNavigation() throws {
+        let board = NSPasteboard.withUniqueName()
+        let controller = AppDelegate(clipboard: board)
+        defer { finishClipboardWork(controller, board: board) }
+        controller.storage = try Storage(path: ":memory:")
+        for text in ["pear", "peach", "apple"] { try controller.storage.saveText(text) }
+        controller.setupWindow()
+        controller.showHistory(nil)
+        let panel = try XCTUnwrap(controller.panel)
+
+        try require(pump(until: { controller.resultsReady }, timeout: 5))
+        XCTAssertTrue(panel.firstResponder === controller.table)
+        XCTAssertEqual(controller.table.selectedRow, 0)
+        try press(125, "\u{F701}", in: controller)
+        XCTAssertEqual(controller.table.selectedRow, 1)
+        try press(126, "\u{F700}", in: controller)
+        XCTAssertEqual(controller.table.selectedRow, 0)
+
+        try press(35, "p", in: controller)
+        try press(14, "e", in: controller)
+        XCTAssertEqual(controller.search.stringValue, "pe")
+        try press(125, "\u{F701}", in: controller)
+        try require(pump(until: { controller.resultsReady }, timeout: 5))
+        XCTAssertEqual(controller.rows.map(\.title), ["peach", "pear"])
+        XCTAssertEqual(controller.table.selectedRow, 1)
+        try press(125, "\u{F701}", in: controller)
+        XCTAssertEqual(controller.table.selectedRow, 1)
+        try press(126, "\u{F700}", in: controller)
+        XCTAssertEqual(controller.table.selectedRow, 0)
+        try press(0, "a", in: controller)
+        XCTAssertEqual(controller.search.stringValue, "pea")
+        XCTAssertTrue(panel.isVisible)
+        XCTAssertNil(board.string(forType: .string))
+    }
+
     func testDeferredCopyUsesOriginalClipboardVersionAndDismissalCancelsRestore() throws {
         let board = NSPasteboard.withUniqueName()
         let controller = AppDelegate(clipboard: board)

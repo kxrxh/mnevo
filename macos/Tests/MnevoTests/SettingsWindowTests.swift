@@ -4,6 +4,24 @@ import XCTest
 @testable import Mnevo
 
 final class SettingsWindowTests: AppKitTestCase {
+    func testAutomaticPasteIsOptInAndResetsWithSettings() throws {
+        var saved = AppSettings()
+        let controller = SettingsWindowController(settings: saved) {
+            saved = $0
+            return nil
+        }
+        defer { controller.close() }
+        let checkbox = try XCTUnwrap(controller.checkboxes["pasteOnSelect"])
+        XCTAssertEqual(checkbox.state, .off)
+        checkbox.performClick(nil)
+        XCTAssertTrue(saved.pasteOnSelect)
+        XCTAssertEqual(checkbox.state, .on)
+        controller.onConfirmReset = { true }
+        controller.resetDefaults()
+        XCTAssertFalse(saved.pasteOnSelect)
+        XCTAssertEqual(checkbox.state, .off)
+    }
+
     func testRejectedChangesAndLoginStateFeedback() throws {
         var attempted: AppSettings?
         let controller = SettingsWindowController(settings: AppSettings()) { candidate in

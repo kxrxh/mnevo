@@ -38,7 +38,7 @@ final class HelpWindowController: NSWindowController, NSWindowDelegate {
         let openDetail =
             settings.openShortcut == nil && !settings.showMenuBarIcon
             ? "Reopen Mnevo from Finder to enable a shortcut in Settings."
-            : "Type to search; press ↓ to browse results."
+            : "Type to search. Press ↑ or ↓ to browse results."
         let steps = guideStack(
             [
                 guideStep(
@@ -48,8 +48,12 @@ final class HelpWindowController: NSWindowController, NSWindowDelegate {
                         : "Recording is paused. Use More → Resume Recording.", "⌘C"),
                 guideStep("magnifyingglass", "Open and find", openDetail, openKeys),
                 guideStep(
-                    "arrow.turn.down.left", "Copy a saved item",
-                    "Then use ⌘V in the app where you want to paste.", "Return · ⌘1–9"),
+                    "arrow.turn.down.left",
+                    settings.pasteOnSelect ? "Paste a saved item" : "Copy a saved item",
+                    settings.pasteOnSelect
+                        ? "Paste into the previous app with Accessibility access."
+                        : "Use ⌘V to paste or turn on automatic paste in Settings → General.",
+                    "Return · ⌘1–9"),
                 guideStep(
                     "eye", "Preview an item", previewDetail,
                     settings.hoverPreview ? "Hover" : "Off"),

@@ -25,6 +25,7 @@ extension AppDelegate {
     }
 
     @objc func copySelected(_ sender: Any?) {
+        if sender is HistoryTable && !resultsReady { return }
         copySelection(changeCount: clipboard.changeCount)
     }
 
@@ -69,12 +70,25 @@ extension AppDelegate {
                     lastCount = clipboard.changeCount
                     captureIssue = nil
                     panel.orderOut(nil)
-                    previousApp?.activate(options: [])
+                    returnToPreviousApp()
                 } catch {
                     message.stringValue = "Couldn’t copy — try again"
                     message.toolTip = error.localizedDescription
                 }
             }
+        }
+    }
+
+    private func returnToPreviousApp() {
+        guard let target = previousApp, target.activate(options: []) else { return }
+        guard settings.pasteOnSelect, !preview else { return }
+        let restoredCount = lastCount
+        let historyGeneration = generation
+        pasteShortcut.send(to: target) { [weak self] in
+            guard let self else { return false }
+            return !self.shuttingDown && !self.panel.isVisible && self.settings.pasteOnSelect
+                && self.generation == historyGeneration
+                && self.clipboard.changeCount == restoredCount
         }
     }
 

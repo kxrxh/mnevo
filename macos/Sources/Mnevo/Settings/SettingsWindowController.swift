@@ -233,6 +233,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         case "showThumbnails": candidate.showThumbnails = sender.state == .on
         case "showMenuBarIcon": candidate.showMenuBarIcon = sender.state == .on
         case "openHistoryOnLaunch": candidate.openHistoryOnLaunch = sender.state == .on
+        case "pasteOnSelect": candidate.pasteOnSelect = sender.state == .on
         default: return
         }
         apply(candidate)
@@ -269,7 +270,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         let alert = NSAlert()
         alert.messageText = "Reset all settings?"
         alert.informativeText = """
-            Shortcuts, appearance, startup preferences and history limits will return to defaults.
+            Shortcuts, automatic paste, appearance, startup and history limits will return to defaults.
 
             Saved history and Launch at login are unchanged.
             """

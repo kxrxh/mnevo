@@ -132,7 +132,7 @@ extension AppDelegate {
         table.delegate = self
         table.target = self
         table.action = #selector(copySelected(_:))
-        table.shortcutHandler = { [weak self] event in self?.handleLocalShortcut(event) ?? false }
+        table.shortcutHandler = { [weak self] event in self?.handleTableKey(event) ?? false }
         table.copySelection = { [weak self] in self?.copySelected(nil) }
         table.deleteSelection = { [weak self] in self?.deleteSelected(nil) }
         table.rowMenu = { [weak self] _ in
@@ -188,7 +188,6 @@ extension AppDelegate {
         }
         newest.isHidden = true
         older.isHidden = true
-        message.stringValue = "Return to copy · ⌘V to paste"
         message.textColor = .secondaryLabelColor
         message.font = .systemFont(ofSize: 11)
         message.lineBreakMode = .byTruncatingTail
@@ -211,7 +210,8 @@ extension AppDelegate {
     func showHistory(at point: NSPoint?) {
         guard !focusModalWindow() else { return }
 
-        copyAfterSearch = nil
+        cancelCopy()
+        pendingHistoryRow = 0
         pendingHistoryPoint = point
 
         if let point, let visible = historyScreen(at: point)?.visibleFrame {
@@ -223,14 +223,15 @@ extension AppDelegate {
             front.processIdentifier != ProcessInfo.processInfo.processIdentifier
         {
             previousApp = front
+        } else if !panel.isVisible {
+            previousApp = nil
         }
         cursor = nil
 
         NSApplication.shared.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)
-        panel.makeFirstResponder(search)
-        search.selectText(nil)
-        reload()
+        panel.makeFirstResponder(table)
+        reload(immediate: true)
     }
 
     func historyScreen(at point: NSPoint?) -> NSScreen? {

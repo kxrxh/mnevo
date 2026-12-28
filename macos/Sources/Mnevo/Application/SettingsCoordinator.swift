@@ -14,6 +14,9 @@ extension AppDelegate {
             if let error = replaceOpenShortcut(normalized.openShortcut) { return error }
             openShortcutIssue = nil
         }
+        if !preview && normalized.pasteOnSelect && !settings.pasteOnSelect {
+            _ = CGRequestPostEventAccess()
+        }
         let limitChanged = normalized.historyLimits != settings.historyLimits
         settings = normalized
         settingsStore?.save(normalized)
