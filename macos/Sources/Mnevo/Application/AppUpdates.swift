@@ -50,10 +50,14 @@ struct MnevoRelease {
 final class AppUpdater {
     let bundleURL: URL
     let running: UpdateVersion
+    let usesLocalSigning: Bool
 
     init(bundleURL: URL, running: UpdateVersion) {
         self.bundleURL = bundleURL
         self.running = running
+        usesLocalSigning =
+            Bundle(url: bundleURL)?.object(forInfoDictionaryKey: "MnevoLocalSigning")
+            as? Bool == true
     }
 
     func installedUpdate() -> UpdateVersion? {

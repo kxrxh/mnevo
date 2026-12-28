@@ -4,6 +4,36 @@ import XCTest
 @testable import Mnevo
 
 final class SettingsWindowTests: AppKitTestCase {
+    func testUpdateRecoveryOpensOnlyOnceForMissingAccess() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let store = SettingsStore(defaults: defaults)
+        let app = AppDelegate(clipboard: .withUniqueName(), settingsStore: store)
+        app.storage = try Storage(path: ":memory:")
+        app.setupWindow()
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            app.settingsWindow?.close()
+            app.panel.close()
+            app.clipboard.releaseGlobally()
+        }
+        app.pasteShortcut.requestAccess = {
+            XCTFail("No automatic prompt")
+            return false
+        }
+        app.pasteShortcut.hasAccess = { false }
+        app.settings.pasteOnSelect = true
+        XCTAssertTrue(app.recoverPasteAfterUpdate())
+        XCTAssertNotNil(app.settingsWindow)
+        XCTAssertNil(app.pasteRestartTimer)
+        XCTAssertFalse(app.recoverPasteAfterUpdate())
+        XCTAssertFalse(SettingsStore(defaults: defaults).firstLaunch(of: app.runningVersion))
+        XCTAssertTrue(store.firstLaunch(of: UpdateVersion(number: "1.2.3", build: 9999)))
+        app.pasteShortcut.hasAccess = { true }
+        XCTAssertFalse(app.recoverPasteAfterUpdate())
+        XCTAssertNil(app.pasteRestartTimer)
+    }
+
     func testAutoPasteRestartsOnceAfterGrantAndCancelsIfDisabled() throws {
         let app = AppDelegate(clipboard: .withUniqueName())
         defer { app.clipboard.releaseGlobally() }
@@ -70,17 +100,22 @@ final class SettingsWindowTests: AppKitTestCase {
         let settings = try XCTUnwrap(app.settingsWindow)
         let content = try XCTUnwrap(settings.window?.contentView)
         let restart = try XCTUnwrap(findView("restartForPaste", in: content) as? NSButton)
+        let access = try XCTUnwrap(findView("openAccessibility", in: content) as? NSButton)
+        XCTAssertFalse(access.isHiddenOrHasHiddenAncestor)
+        XCTAssertTrue(settings.pasteNote.stringValue.contains("remove"))
         XCTAssertFalse(restart.isHiddenOrHasHiddenAncestor)
         XCTAssertEqual(settings.checkboxes["pasteOnSelect"]?.state, .on)
 
         canPost = true
         settings.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification))
+        XCTAssertTrue(access.isHiddenOrHasHiddenAncestor)
         XCTAssertTrue(restart.isHiddenOrHasHiddenAncestor)
         canPost = false
         settings.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification))
         XCTAssertFalse(restart.isHiddenOrHasHiddenAncestor)
         settings.checkboxes["pasteOnSelect"]?.performClick(nil)
         XCTAssertTrue(restart.isHiddenOrHasHiddenAncestor)
+        XCTAssertTrue(access.isHiddenOrHasHiddenAncestor)
     }
 
     func testAutomaticPasteIsOptInAndResetsWithSettings() throws {

@@ -17,7 +17,9 @@ extension AppDelegate: NSApplicationDelegate {
             try startClipboardMonitoring()
             configureHistoryLimits(settings.historyLimits)
             updateRecordingPresentation()
-            if preview || settings.openHistoryOnLaunch { showHistory(nil) }
+            if !recoverPasteAfterUpdate(), preview || settings.openHistoryOnLaunch {
+                showHistory(nil)
+            }
         } catch { showFatal(error) }
     }
 

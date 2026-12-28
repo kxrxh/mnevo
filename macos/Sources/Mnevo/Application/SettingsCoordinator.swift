@@ -76,6 +76,17 @@ extension AppDelegate {
         settingsWindow?.onOpenLoginItemsSettings = {
             SMAppService.openSystemSettingsLoginItems()
         }
+        settingsWindow?.onOpenAccessibility = { [weak self] in
+            guard let self, !self.preview, self.settings.pasteOnSelect else { return }
+            NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+            NSWorkspace.shared.open(
+                URL(
+                    string:
+                        "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+                )!)
+            self.updatePastePermission(request: false)
+            self.refreshPasteAccess()
+        }
         settingsWindow?.onRestartForPaste = { [weak self] in
             guard let self, !self.preview, self.settings.pasteOnSelect else { return }
             try self.restartApp()
@@ -97,11 +108,19 @@ extension AppDelegate {
 
     // MARK: - Automatic paste
 
-    private func updatePastePermission() {
+    func recoverPasteAfterUpdate() -> Bool {
+        guard !preview, let settingsStore, settingsStore.firstLaunch(of: runningVersion),
+            settings.pasteOnSelect, !pasteShortcut.hasAccess()
+        else { return false }
+        openSettings(nil)
+        return true
+    }
+
+    private func updatePastePermission(request: Bool = true) {
         pasteRestartTimer?.invalidate()
         pasteRestartTimer = nil
         guard settings.pasteOnSelect else { return }
-        if !pasteShortcut.hasAccess() { _ = pasteShortcut.requestAccess() }
+        if request && !pasteShortcut.hasAccess() { _ = pasteShortcut.requestAccess() }
 
         // Core Graphics can retain its original denial until relaunch. Check the live
         // Accessibility grant too, and avoid restarting unexpectedly much later.

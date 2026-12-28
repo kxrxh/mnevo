@@ -39,12 +39,19 @@ extension AppUpdater {
             throw MnevoError(
                 message: "Couldn’t download the installer from GitHub. Try again later.")
         }
+        return try installImage(image, checksum: checksum, release: release)
+    }
+
+    func installImage(_ image: URL, checksum: Data, release: MnevoRelease) throws -> UpdateVersion {
         try release.verify(image, checksum: checksum)
         let files = FileManager.default
         let staging = try files.url(
             for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: bundleURL,
             create: true)
         defer { try? files.removeItem(at: staging) }
+        let installer = staging.appendingPathComponent("Mnevo.dmg")
+        try files.moveItem(at: image, to: installer)
+        try verifyReleaseSignature(at: installer, identifier: "dev.kxrxh.mnevo.installer")
         let mount = staging.appendingPathComponent("volume", isDirectory: true)
         try files.createDirectory(at: mount, withIntermediateDirectories: false)
         let candidate = staging.appendingPathComponent("Mnevo.app", isDirectory: true)
@@ -52,7 +59,7 @@ extension AppUpdater {
             "/usr/bin/hdiutil",
             [
                 "attach", "-readonly", "-nobrowse", "-noautoopen", "-mountpoint", mount.path,
-                image.path,
+                installer.path,
             ])
         do {
             try files.copyItem(at: mount.appendingPathComponent("Mnevo.app"), to: candidate)
@@ -70,7 +77,12 @@ extension AppUpdater {
         else {
             throw MnevoError(message: "The downloaded app doesn’t match this release or this Mac.")
         }
-        try Self.run("/usr/bin/codesign", ["--verify", "--strict", candidate.path])
+        try verifyReleaseSignature(at: candidate, identifier: "dev.kxrxh.mnevo")
+        if usesLocalSigning { try signLocalUpdate(at: candidate) }
+        return try swapVerifiedApp(candidate, version: version)
+    }
+
+    func swapVerifiedApp(_ candidate: URL, version: UpdateVersion) throws -> UpdateVersion {
         guard Self.version(at: bundleURL) == running else {
             throw MnevoError(message: "The installed app changed. Check for updates again.")
         }

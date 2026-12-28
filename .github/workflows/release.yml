@@ -68,14 +68,13 @@ jobs:
               output.write(f'version={version}\n')
           PY
 
-      - name: Build and verify installer
+      - name: Build app
+        run: ./scripts/build.sh
+
+      - name: Sign release and verify the mounted installer
         env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          ./scripts/package.sh
-          test "$(lipo -archs "$MNEVO_BUILD_DIR/Mnevo.app/Contents/MacOS/Mnevo")" = arm64
-          cd "$MNEVO_PACKAGE_DIR"
-          shasum -a 256 -c "Mnevo-$VERSION-arm64-local.dmg.sha256"
+          MNEVO_RELEASE_PRIVATE_KEY: ${{ secrets.MNEVO_RELEASE_PRIVATE_KEY }}
+        run: ./scripts/sign-release.sh
 
       - name: Save installer
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -110,7 +109,8 @@ jobs:
           printf '%s\n\n' \
             'Apple Silicon build for macOS 13+.' \
             'Open the DMG and drag Mnevo into Applications.' \
-            'Ad-hoc signed; not notarized.' > release-notes.txt
+            'Mnevo signs releases with its own certificate. No Xcode or certificate setup is needed. The app is not notarized by Apple.' \
+            'Updating from 0.3.10 or earlier? If you use automatic paste, you may need to remove Mnevo from Accessibility and add the updated app once. Future updates use the same signing identity.' > release-notes.txt
           gh release create "$TAG" --verify-tag --title "Mnevo $VERSION" \
             --notes-file release-notes.txt \
             "Mnevo-$VERSION-arm64-local.dmg" \

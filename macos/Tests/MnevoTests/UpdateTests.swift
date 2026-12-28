@@ -4,6 +4,36 @@ import XCTest
 @testable import Mnevo
 
 final class UpdateTests: XCTestCase {
+    func testPackagedUpdateInTemporaryInstallation() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let path = env["MNEVO_TEST_DMG"] else {
+            throw XCTSkip("Set MNEVO_TEST_DMG and MNEVO_TEST_PREVIOUS_APP for a packaged update.")
+        }
+        let source = URL(fileURLWithPath: try XCTUnwrap(env["MNEVO_TEST_PREVIOUS_APP"]))
+        let image = URL(fileURLWithPath: path)
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try files.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: root) }
+        let current = root.appendingPathComponent("Mnevo.app")
+        try files.copyItem(at: source, to: current)
+        let updater = AppUpdater(
+            bundleURL: current, running: try XCTUnwrap(AppUpdater.version(at: current)))
+        let release = MnevoRelease(
+            version: try XCTUnwrap(
+                image.lastPathComponent.components(separatedBy: "-").dropFirst().first))
+        let copy = root.appendingPathComponent("download")
+        try files.copyItem(at: image, to: copy)
+        let checksum = try Data(contentsOf: image.appendingPathExtension("sha256"))
+        let version = try updater.installImage(copy, checksum: checksum, release: release)
+        XCTAssertEqual(version.number, release.version)
+        XCTAssertEqual(updater.installedUpdate(), version)
+        try AppUpdater.run("/usr/bin/codesign", ["--verify", "--strict", current.path])
+        if !updater.usesLocalSigning {
+            try updater.verifyReleaseSignature(at: current, identifier: "dev.kxrxh.mnevo")
+        }
+    }
+
     func testVersionsUseNumericComponentsAndBuildNumbers() {
         XCTAssertLessThan(
             UpdateVersion(number: "0.3.9", build: 9),
@@ -87,11 +117,14 @@ final class UpdateTests: XCTestCase {
         let files = FileManager.default
         let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? files.removeItem(at: root) }
-        func makeApp(_ name: String, _ version: String) throws -> URL {
+        func makeApp(_ name: String, _ version: String, localSigning: Bool = false) throws -> URL {
             let url = root.appendingPathComponent(name + ".app")
             let contents = url.appendingPathComponent("Contents")
             let bin = contents.appendingPathComponent("MacOS")
             try files.createDirectory(at: bin, withIntermediateDirectories: true)
+            let resources = contents.appendingPathComponent("Resources")
+            try files.createDirectory(at: resources, withIntermediateDirectories: true)
+            try Data("fixture".utf8).write(to: resources.appendingPathComponent("MnevoRelease.cer"))
             try files.copyItem(
                 at: URL(fileURLWithPath: "/bin/echo"),
                 to: bin.appendingPathComponent("Mnevo"))
@@ -99,7 +132,7 @@ final class UpdateTests: XCTestCase {
                 fromPropertyList: [
                     "CFBundleIdentifier": "dev.kxrxh.mnevo", "CFBundleExecutable": "Mnevo",
                     "CFBundlePackageType": "APPL", "CFBundleShortVersionString": version,
-                    "CFBundleVersion": "1",
+                    "CFBundleVersion": "1", "MnevoLocalSigning": localSigning,
                 ], format: .xml, options: 0)
             try plist.write(to: contents.appendingPathComponent("Info.plist"))
             return url
@@ -116,9 +149,18 @@ final class UpdateTests: XCTestCase {
             try updater.replaceApp(with: candidate, release: MnevoRelease(version: "0.3.7")))
         let stale = AppUpdater(
             bundleURL: current, running: UpdateVersion(number: "0.3.4", build: 1))
-        XCTAssertThrowsError(try stale.replaceApp(with: candidate, release: release))
+        let version = try XCTUnwrap(AppUpdater.version(at: candidate))
+        XCTAssertThrowsError(try stale.swapVerifiedApp(candidate, version: version))
         XCTAssertEqual(AppUpdater.version(at: current), running)
-        let installed = try updater.replaceApp(with: candidate, release: release)
+        let local = try makeApp("Local", "0.3.5", localSigning: true)
+        let localUpdater = AppUpdater(bundleURL: local, running: running)
+        XCTAssertThrowsError(try localUpdater.replaceApp(with: candidate, release: release)) {
+            XCTAssertTrue($0.localizedDescription.contains("release signature"))
+        }
+        XCTAssertEqual(AppUpdater.version(at: local), running)
+        XCTAssertThrowsError(try updater.replaceApp(with: candidate, release: release))
+        XCTAssertEqual(AppUpdater.version(at: current), running)
+        let installed = try updater.swapVerifiedApp(candidate, version: version)
         XCTAssertEqual(installed.number, release.version)
         XCTAssertEqual(updater.installedUpdate(), installed)
         XCTAssertEqual(AppUpdater.version(at: candidate), running)

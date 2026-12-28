@@ -27,12 +27,18 @@ cp "$MNEVO_ROOT/macos/Resources/Info.plist" "$APP_BUNDLE/Contents/Info.plist"
 cp "$MNEVO_ROOT/macos/Resources/Mnevo.icns" "$APP_BUNDLE/Contents/Resources/Mnevo.icns"
 cp "$MNEVO_ROOT/LICENSE" "$APP_BUNDLE/Contents/Resources/License.txt"
 cp "$MNEVO_ROOT/licenses/THIRD-PARTY.txt" "$APP_BUNDLE/Contents/Resources/Third-Party.txt"
+/usr/bin/openssl x509 -in "$MNEVO_ROOT/macos/Resources/MnevoRelease.pem" -outform DER \
+    -out "$APP_BUNDLE/Contents/Resources/MnevoRelease.cer"
 
 # Signing
 
 SIGNING_IDENTITY="${MNEVO_SIGNING_IDENTITY:--}"
 if [[ "$SIGNING_IDENTITY" == "-" ]]; then
     codesign --force --sign - "$APP_BUNDLE"
+elif [[ "$SIGNING_IDENTITY" == "Apple Development:"* ]]; then
+    # GitHub installers would replace this Mac's signing identity.
+    plutil -insert MnevoLocalSigning -bool YES "$APP_BUNDLE/Contents/Info.plist"
+    codesign --force --sign "$SIGNING_IDENTITY" --options runtime --timestamp=none "$APP_BUNDLE"
 else
     codesign --force --sign "$SIGNING_IDENTITY" --options runtime --timestamp "$APP_BUNDLE"
 fi

@@ -19,6 +19,14 @@ final class SettingsStore {
         value = loaded
     }
 
+    func firstLaunch(of version: UpdateVersion) -> Bool {
+        let key = "mnevo.lastLaunchVersion"
+        let build = "\(version.number)-\(version.build)"
+        guard defaults.string(forKey: key) != build else { return false }
+        defaults.set(build, forKey: key)
+        return true
+    }
+
     func save(_ value: AppSettings) {
         let normalized = value.normalized()
         guard normalized.validationError() == nil, let data = try? JSONEncoder().encode(normalized)

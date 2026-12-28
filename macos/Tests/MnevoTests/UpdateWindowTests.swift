@@ -4,6 +4,27 @@ import XCTest
 @testable import Mnevo
 
 final class UpdateWindowTests: AppKitTestCase {
+    func testLocalBuildExplainsSigningBeforeInstallingAnUpdate() throws {
+        let bundle = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "\(UUID().uuidString).app")
+        let contents = bundle.appendingPathComponent("Contents")
+        try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: bundle) }
+        let plist = try PropertyListSerialization.data(
+            fromPropertyList: ["MnevoLocalSigning": true], format: .xml, options: 0)
+        try plist.write(to: contents.appendingPathComponent("Info.plist"))
+        let updater = AppUpdater(
+            bundleURL: bundle, running: UpdateVersion(number: "0.3.2", build: 5))
+        let controller = UpdateWindowController(updater: updater) { XCTFail("Unexpected restart") }
+        defer { controller.close() }
+        controller.render(.available(MnevoRelease(version: "0.3.3")))
+        XCTAssertTrue(controller.message.stringValue.contains("Apple Development"))
+        XCTAssertEqual(controller.primaryButton.title, "Sign & Update")
+        XCTAssertTrue(controller.primaryButton.isEnabled)
+        controller.render(.current)
+        XCTAssertFalse(controller.primaryButton.isHidden)
+    }
+
     func testUpdateStatesExposeTheirActionsAndKeepControlsInsideTheWindow() throws {
         let updater = AppUpdater(
             bundleURL: URL(fileURLWithPath: "/tmp/Mnevo-update-window-test.app"),

@@ -8,9 +8,11 @@ Press **⌘⇧V** to open clipboard history at your pointer. Type to search or u
 
 ## Install
 
-Open the DMG and drag **Mnevo** into **Applications**. The app is ad-hoc signed and hasn’t been notarized. On first launch, macOS may ask you to approve it in **System Settings → Privacy & Security**.
+Open the DMG and drag **Mnevo** into **Applications**. The app is signed with Mnevo’s own certificate and hasn’t been notarized by Apple. You don’t need Xcode or a certificate. On first launch, macOS may ask you to approve it in **System Settings → Privacy & Security**.
 
-For updates, choose **More → Help & Updates → Check for Updates**. Mnevo downloads and verifies the new version directly from GitHub.
+For updates, choose **More → Help & Updates → Check for Updates**. Mnevo verifies the download and the app’s signature before installing the update.
+
+**Updating from 0.3.10 or earlier?** If automatic paste needs approval again, click **Open Accessibility** in General. Remove the old Mnevo entry with **−**, then drag the app selected in Finder into the list and enable it. Mnevo will restart. New releases use the same signing identity so this should be a one-time step.
 
 ## Using history
 

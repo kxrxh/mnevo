@@ -18,6 +18,20 @@ The script builds the Rust static library, compiles the Swift package, creates t
 
 Build output lives in `.build/`. Set `MNEVO_BUILD_DIR` to use another directory. Builds use your Mac's architecture by default. Set `MNEVO_ARCH=arm64` or `MNEVO_ARCH=x86_64` to cross-compile with the corresponding Rust target installed. Tests always run natively; a universal binary is not produced.
 
+## Optional Apple Development builds
+
+Users of [GitHub Releases](https://github.com/kxrxh/mnevo/releases/latest) can install and update Mnevo without Xcode. For local development, create an Apple Development certificate under Xcode → Settings → Apple Accounts → Personal Team → Manage Certificates.
+
+Run this command from the checkout you want to install.
+
+```sh
+./scripts/install-local.sh
+```
+
+This builds from the current checkout, signs with Apple Development, quits Mnevo, installs it in `/Applications` and reopens it. If you have multiple identities, set `MNEVO_SIGNING_IDENTITY` to the full `Apple Development: …` name. The script checks the new signature against the installed app’s signing requirement after the initial migration from ad-hoc signing.
+
+If Accessibility needs approval on the first switch, use **Open Accessibility** in General. For later updates use **Sign & Update** in Mnevo. This checks the project signature first, signs the staged app on this Mac and verifies that the new signing certificate matches the installed one before replacing anything. A missing key or cancelled Keychain prompt leaves the old app in place. Dragging a release from Finder over a developer build changes its identity.
+
 ## Test and format
 
 ```sh
@@ -67,7 +81,7 @@ To follow one clipboard item through the code:
 
 After startup, storage work runs on `storageQueue`; AppKit updates return to the main queue. Rust owns the buffers returned through the C bridge, and Swift releases them with the matching `ck_*_free` function.
 
-Update checks run only when requested. A HEAD request follows GitHub’s latest-release redirect to a stable version tag. The installer downloads that tag’s Apple Silicon DMG and its SHA-256 file, verifies the checksum and filename, then mounts the image read-only. It checks the staged app’s identity, version, architecture and signature before atomically exchanging it with the running bundle. Keep the published asset names and checksum format compatible with [UpdateInstaller.swift](../macos/Sources/Mnevo/Application/UpdateInstaller.swift). A restart helper waits for the old PID to exit so queued saves finish and storage closes before the updated app opens.
+Update checks run only when requested. A HEAD request follows GitHub’s latest-release redirect to a stable version tag. The installer downloads that tag’s Apple Silicon DMG and its SHA-256 file, verifies the checksum and filename, then mounts the image read-only. The installer checks the disk image signature before mounting and the app signature before replacement. Both must match the public certificate bundled in the installed app. It checks the bundle ID, version and architecture before atomically exchanging the apps. Keep the published asset names and checksum format compatible with [UpdateInstaller.swift](../macos/Sources/Mnevo/Application/UpdateInstaller.swift). A restart helper waits for the old PID to exit so queued saves finish and storage closes before the updated app opens.
 
 Clipboard acquisition and preview generation run on a separate serial `captureQueue`, using an independent native pasteboard reference. Pausing or clearing history invalidates pending reads and cancels queued saves. A save already executing can finish. Transient errors allow two retries while the pasteboard and recording state stay unchanged. Capture and retention cleanup commit in the same transaction.
 
@@ -118,9 +132,17 @@ git tag -a v0.3.1 -m 'Mnevo 0.3.1'
 git push origin v0.3.1
 ```
 
-Tags must use `vX.Y.Z` and match both app and Rust versions. The workflow uses GitHub's built-in token and needs no extra secrets. Only new tags publish a release. Updating a tag runs the same checks and saves the installer as an artifact without overwriting the existing release. GitHub supplies source archives from the tag.
+Tags must use `vX.Y.Z` and match both app and Rust versions. The signing step requires the Actions secret `MNEVO_RELEASE_PRIVATE_KEY` matching [MnevoRelease.pem](../macos/Resources/MnevoRelease.pem). The key goes into a temporary keychain on the runner. The workflow verifies the signed image, the app inside the mounted image and the bundled certificate before publishing. A missing or mismatched key fails the build. Keep the same key and certificate across releases. A key change requires a migration for existing installations. Only new tags publish a release. Updating a tag runs the same checks and saves the installer as an artifact without overwriting the existing release. GitHub supplies source archives from the tag.
 
-You can also run the workflow manually from Actions to check a build. Manual runs save the DMG as a workflow artifact without publishing a release. The automatic build is ad-hoc signed and not notarized.
+You can also run the workflow manually from Actions to check a build. Manual runs save the DMG as a workflow artifact without publishing a release. The release uses a self-signed project certificate. Gatekeeper can still require approval on first launch because the release is not notarized by Apple.
+
+On Apple Silicon, test an update using an older signed app that already contains the same release certificate and the new DMG with its adjacent `.sha256` file. The test only replaces a temporary copy. Use a public build to test without accessing local signing keys.
+
+```sh
+MNEVO_TEST_PREVIOUS_APP=/path/to/older/Mnevo.app \
+MNEVO_TEST_DMG=/path/to/Mnevo-0.3.11-arm64-local.dmg \
+./scripts/test.sh
+```
 
 ## Signing and notarization
 

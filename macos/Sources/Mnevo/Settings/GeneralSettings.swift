@@ -20,16 +20,19 @@ extension SettingsWindowController {
         let needsSetup = settings.pasteOnSelect && !available
         if waiting {
             pasteNote.stringValue =
-                "Mnevo will restart automatically once you allow it in System Settings → Privacy & Security → Accessibility."
+                "Enable Mnevo in Accessibility. If it’s already on, remove it and add this copy again. Mnevo will restart after approval."
         } else if needsSetup {
             pasteNote.stringValue =
-                "Allow Mnevo in System Settings → Privacy & Security → Accessibility. If it’s already allowed, restart Mnevo to finish setup."
+                "Allow Mnevo in Accessibility. If it’s already on after an update, remove it with − and add the current app again. You can still paste with ⌘V."
         } else {
             pasteNote.stringValue =
                 "Click an item or press Return or ⌘1–9 to paste it into the previous app."
         }
-        restartForPasteButton.superview?.isHidden = !needsSetup || waiting
+        restartForPasteButton.superview?.isHidden = !needsSetup
+        restartForPasteButton.isHidden = waiting
     }
+
+    @objc func openAccessibility() { onOpenAccessibility?() }
 
     @objc func restartForPaste() {
         do {
@@ -114,7 +117,11 @@ extension SettingsWindowController {
         restartForPasteButton.target = self
         restartForPasteButton.action = #selector(restartForPaste)
         restartForPasteButton.setContentHuggingPriority(.required, for: .horizontal)
-        let restartRow = NSStackView(views: [restartForPasteButton, NSView()])
+        let access = NSButton(
+            title: "Open Accessibility", target: self, action: #selector(openAccessibility))
+        access.identifier = NSUserInterfaceItemIdentifier("openAccessibility")
+        access.bezelStyle = .rounded
+        let restartRow = NSStackView(views: [access, restartForPasteButton, NSView()])
         updatePasteAccess(true)
 
         return page(

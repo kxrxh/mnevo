@@ -157,8 +157,10 @@ final class UpdateWindowController: NSWindowController, NSWindowDelegate {
             release = latest
             heading.stringValue = "Mnevo \(latest.version) is available"
             message.stringValue =
-                "Download and install the update directly from GitHub, then restart when you’re ready."
-            primaryButton.title = "Update Mnevo"
+                updater.usesLocalSigning
+                ? "Mnevo will verify the release, then sign it with your existing Apple Development identity on this Mac. Keychain may ask for permission."
+                : "Download and verify the update from GitHub, then restart when you’re ready."
+            primaryButton.title = updater.usesLocalSigning ? "Sign & Update" : "Update Mnevo"
             later.title = "Not Now"
         case .installing:
             heading.stringValue = "Installing Mnevo…"

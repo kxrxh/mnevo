@@ -7,6 +7,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     var onLaunchAtLoginChange: ((Bool) -> String?)?
     var onOpenLoginItemsSettings: (() -> Void)?
     var onRestartForPaste: (() throws -> Void)?
+    var onOpenAccessibility: (() -> Void)?
     var onWindowBecameKey: (() -> Void)?
     var onClose: (() -> Void)?
     var onRefreshStorage: (() -> Void)?
