@@ -26,11 +26,18 @@ final class AppDelegate: NSObject {
     var eventHandler: EventHandlerRef?
     var timer: Timer?
     var expiryTimer: Timer?
+    var pasteRestartTimer: Timer?
+    var restartApp: () throws -> Void = {
+        _ = try launchUpdatedApp(
+            Bundle.main.bundleURL, after: ProcessInfo.processInfo.processIdentifier)
+        NSApplication.shared.terminate(nil)
+    }
 
     // MARK: - History window controls
 
     var panel: NSPanel!
     var clearButton: NSButton?
+    var pagingControls: NSStackView?
     let search = NSSearchField()
     let table = HistoryTable()
     let message = NSTextField(labelWithString: "")
@@ -103,6 +110,7 @@ final class AppDelegate: NSObject {
     }
 
     deinit {
+        pasteRestartTimer?.invalidate()
         expiryTimer?.invalidate()
         releaseHotkeys()
         if let accessibilityObserver {

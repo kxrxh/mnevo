@@ -6,6 +6,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     var onRecordingChanged: ((Bool) -> Void)?
     var onLaunchAtLoginChange: ((Bool) -> String?)?
     var onOpenLoginItemsSettings: (() -> Void)?
+    var onRestartForPaste: (() throws -> Void)?
     var onWindowBecameKey: (() -> Void)?
     var onClose: (() -> Void)?
     var onRefreshStorage: (() -> Void)?
@@ -43,6 +44,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     var launchAtLoginNeedsApproval = false
     var loginStatus: NSTextField?
     var loginItemsButton: NSButton?
+    let pasteNote = NSTextField(wrappingLabelWithString: "")
+    let restartForPasteButton = NSButton()
     var resetButtons: [NSButton] = []
 
     var storageControls: [NSControl] = []

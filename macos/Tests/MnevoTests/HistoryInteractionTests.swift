@@ -55,6 +55,8 @@ final class HistoryInteractionTests: AppKitTestCase {
             try require(pump(until: { controller.resultsReady }, timeout: 5))
             if scenario == "denied" {
                 XCTAssertTrue(controller.message.stringValue.contains("Accessibility"))
+                XCTAssertTrue(
+                    controller.message.stringValue.localizedCaseInsensitiveContains("restart"))
             }
             let copied = expectation(description: scenario)
             controller.copySelected(nil)

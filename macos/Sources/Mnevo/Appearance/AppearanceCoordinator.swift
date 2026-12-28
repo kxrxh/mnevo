@@ -15,9 +15,10 @@ extension AppDelegate {
         search.font = .systemFont(ofSize: CGFloat(settings.fontSize))
         message.textColor = settings.secondaryTextColor
         emptyLabel.textColor = settings.secondaryTextColor
-        clearButton?.contentTintColor = settings.bodyColor
-        newest.contentTintColor = settings.bodyColor
-        older.contentTintColor = settings.bodyColor
+        for button in [clearButton, newest, older] {
+            button?.contentTintColor = settings.bodyColor
+            button?.superview?.needsDisplay = true
+        }
         table.reloadData()
         if !rows.isEmpty {
             table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<rows.count))

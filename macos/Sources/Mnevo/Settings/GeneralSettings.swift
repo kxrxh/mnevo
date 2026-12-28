@@ -14,6 +14,31 @@ extension SettingsWindowController {
         refresh()
     }
 
+    // MARK: - Automatic paste
+
+    func updatePasteAccess(_ available: Bool, waiting: Bool = false) {
+        let needsSetup = settings.pasteOnSelect && !available
+        if waiting {
+            pasteNote.stringValue =
+                "Mnevo will restart automatically once you allow it in System Settings → Privacy & Security → Accessibility."
+        } else if needsSetup {
+            pasteNote.stringValue =
+                "Allow Mnevo in System Settings → Privacy & Security → Accessibility. If it’s already allowed, restart Mnevo to finish setup."
+        } else {
+            pasteNote.stringValue =
+                "Click an item or press Return or ⌘1–9 to paste it into the previous app."
+        }
+        restartForPasteButton.superview?.isHidden = !needsSetup || waiting
+    }
+
+    @objc func restartForPaste() {
+        do {
+            try onRestartForPaste?()
+        } catch {
+            showPageError(error.localizedDescription, on: "general")
+        }
+    }
+
     // MARK: - Page construction
 
     func shortcutRow(_ title: String, key: String, value: KeyboardShortcut?) -> NSView {
@@ -81,6 +106,16 @@ extension SettingsWindowController {
         let hoverPreviewCheckbox = checkbox("Preview after a pause", key: "hoverPreview")
         hoverPreviewCheckbox.toolTip =
             "Hold the pointer still over a history item to open its preview."
+        pasteNote.font = .systemFont(ofSize: 12)
+        pasteNote.textColor = .secondaryLabelColor
+        restartForPasteButton.title = "Restart Mnevo"
+        restartForPasteButton.identifier = NSUserInterfaceItemIdentifier("restartForPaste")
+        restartForPasteButton.bezelStyle = .rounded
+        restartForPasteButton.target = self
+        restartForPasteButton.action = #selector(restartForPaste)
+        restartForPasteButton.setContentHuggingPriority(.required, for: .horizontal)
+        let restartRow = NSStackView(views: [restartForPasteButton, NSView()])
+        updatePasteAccess(true)
 
         return page(
             [
@@ -97,9 +132,8 @@ extension SettingsWindowController {
                 group([
                     heading("Selection"),
                     checkbox("Paste automatically on selection", key: "pasteOnSelect"),
-                    label(
-                        "Click an item or press Return or ⌘1–9 to paste it into the previous app. Allow Mnevo in System Settings → Privacy & Security → Accessibility.",
-                        secondary: true),
+                    pasteNote,
+                    restartRow,
                 ]),
                 separator(),
                 group([

@@ -1,8 +1,11 @@
 import AppKit
+import ApplicationServices
 import Carbon
 
 struct PasteShortcut {
     var hasAccess: () -> Bool = CGPreflightPostEventAccess
+    var isTrusted: () -> Bool = AXIsProcessTrusted
+    var requestAccess: () -> Bool = CGRequestPostEventAccess
     var frontmostApplication = { NSWorkspace.shared.frontmostApplication }
     var post: (CGEvent, pid_t) -> Void = { $0.postToPid($1) }
 

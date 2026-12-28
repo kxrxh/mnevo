@@ -118,7 +118,7 @@ git tag -a v0.3.1 -m 'Mnevo 0.3.1'
 git push origin v0.3.1
 ```
 
-Tags must use `vX.Y.Z` and match both app and Rust versions. The workflow uses GitHub's built-in token; no extra secrets are required. Existing releases are not overwritten. GitHub supplies source archives from the tag.
+Tags must use `vX.Y.Z` and match both app and Rust versions. The workflow uses GitHub's built-in token and needs no extra secrets. Only new tags publish a release. Updating a tag runs the same checks and saves the installer as an artifact without overwriting the existing release. GitHub supplies source archives from the tag.
 
 You can also run the workflow manually from Actions to check a build. Manual runs save the DMG as a workflow artifact without publishing a release. The automatic build is ad-hoc signed and not notarized.
 

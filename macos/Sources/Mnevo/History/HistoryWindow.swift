@@ -1,5 +1,23 @@
 import AppKit
 
+private final class FooterControls: NSStackView {
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        let ink = (arrangedSubviews.first as? NSButton)?.contentTintColor ?? .labelColor
+        let outline = NSBezierPath(
+            roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8)
+        ink.withAlphaComponent(0.035).setFill()
+        outline.fill()
+        if arrangedSubviews.count == 2 {
+            outline.move(to: NSPoint(x: bounds.midX, y: 6))
+            outline.line(to: NSPoint(x: bounds.midX, y: bounds.maxY - 6))
+        }
+        let contrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        ink.withAlphaComponent(contrast ? 0.6 : 0.16).setStroke()
+        outline.stroke()
+    }
+}
+
 extension AppDelegate {
     // MARK: - Window construction
 
@@ -50,11 +68,11 @@ extension AppDelegate {
             scrollView.heightAnchor.constraint(greaterThanOrEqualToConstant: 56),
             separator.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 12),
             separator.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
-            separator.bottomAnchor.constraint(equalTo: footer.topAnchor, constant: -5),
+            separator.bottomAnchor.constraint(equalTo: footer.topAnchor, constant: -9),
             footer.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 14),
             footer.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -14),
             footer.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -9),
-            footer.heightAnchor.constraint(equalToConstant: 22),
+            footer.heightAnchor.constraint(equalToConstant: 28),
         ])
         applyAppearance()
         updateHistoryStatus()
@@ -80,7 +98,7 @@ extension AppDelegate {
             styleMask: [.borderless, .resizable], backing: .buffered, defer: false)
         panel.title = preview ? "Mnevo Preview — Recording Off" : "Mnevo"
         panel.appearance = settings.nsAppearance
-        panel.minSize = NSSize(width: 420, height: 148)
+        panel.minSize = NSSize(width: 420, height: 158)
         panel.isReleasedWhenClosed = false
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -169,8 +187,6 @@ extension AppDelegate {
         let clearHistoryButton = NSButton(
             title: "Clear History", target: self, action: #selector(clearHistory(_:)))
         clearButton = clearHistoryButton
-        clearHistoryButton.isBordered = false
-        clearHistoryButton.font = .systemFont(ofSize: 12)
         clearHistoryButton.toolTip =
             "Remove unpinned clipboard items. Pinned items are kept. You will be asked to confirm."
         newest.target = self
@@ -181,20 +197,35 @@ extension AppDelegate {
         older.action = #selector(olderPage(_:))
         older.identifier = NSUserInterfaceItemIdentifier("olderHistory")
         older.toolTip = "Show the next page of older matching items"
-        for button in [clearHistoryButton, newest, older] {
-            button.isBordered = false
+        for (button, symbol) in [
+            (clearHistoryButton, "trash"), (newest, "chevron.backward.2"),
+            (older, "chevron.forward"),
+        ] {
+            button.bezelStyle = .accessoryBarAction
+            button.showsBorderOnlyWhileMouseInside = true
             button.font = .systemFont(ofSize: 12)
-            button.setContentHuggingPriority(.required, for: .horizontal)
+            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            button.symbolConfiguration = NSImage.SymbolConfiguration(
+                pointSize: 12, weight: .regular)
+            button.imagePosition = button === clearHistoryButton ? .imageLeading : .imageOnly
+            button.setAccessibilityLabel(button.title)
+            button.heightAnchor.constraint(equalToConstant: 28).isActive = true
+            button.widthAnchor.constraint(equalToConstant: button === clearHistoryButton ? 114 : 34)
+                .isActive = true
         }
-        newest.isHidden = true
-        older.isHidden = true
+        let clear = FooterControls(views: [clearHistoryButton])
+        let pages = FooterControls(views: [newest, older])
+        clear.widthAnchor.constraint(equalTo: clearHistoryButton.widthAnchor).isActive = true
+        pages.widthAnchor.constraint(equalTo: newest.widthAnchor, multiplier: 2).isActive = true
+        pages.spacing = 0
+        pagingControls = pages
         message.textColor = .secondaryLabelColor
         message.font = .systemFont(ofSize: 11)
         message.lineBreakMode = .byTruncatingTail
         message.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         message.setContentHuggingPriority(.defaultLow, for: .horizontal)
         message.alignment = .right
-        let footer = NSStackView(views: [clearHistoryButton, newest, older, message])
+        let footer = NSStackView(views: [clear, pages, message])
         footer.orientation = .horizontal
         footer.distribution = .fill
         footer.spacing = 10
@@ -242,13 +273,13 @@ extension AppDelegate {
     }
 
     func resizeHistoryToContents() {
-        let contentHeight = rows.reduce(CGFloat(90)) {
+        let contentHeight = rows.reduce(CGFloat(100)) {
             $0 + ($1.hasThumbnail && settings.showThumbnails ? 64 : 30)
         }
 
         let visible = historyScreen(at: pendingHistoryPoint)?.visibleFrame
         let maxHeight = min(640, (visible?.height ?? 800) - 60)
-        let height = min(maxHeight, max(148, contentHeight))
+        let height = min(maxHeight, max(panel.minSize.height, contentHeight))
 
         var frame = panel.frame
         frame.origin.y += frame.height - height

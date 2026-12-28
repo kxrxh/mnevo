@@ -14,17 +14,17 @@ extension AppDelegate {
             if let error = replaceOpenShortcut(normalized.openShortcut) { return error }
             openShortcutIssue = nil
         }
-        if !preview && normalized.pasteOnSelect && !settings.pasteOnSelect {
-            _ = CGRequestPostEventAccess()
-        }
+        let pasteChanged = normalized.pasteOnSelect != settings.pasteOnSelect
         let limitChanged = normalized.historyLimits != settings.historyLimits
         settings = normalized
         settingsStore?.save(normalized)
+        if pasteChanged && !preview { updatePastePermission() }
         if limitChanged { configureHistoryLimits(normalized.historyLimits) }
         statusItem?.isVisible = normalized.showMenuBarIcon
         applyAppearance()
         closePreview()
         settingsWindow?.update(normalized)
+        refreshPasteAccess()
         settingsWindow?.updateOpenShortcutIssue(openShortcutIssue)
         updateHistoryStatus()
         return nil
@@ -47,6 +47,7 @@ extension AppDelegate {
             }
         }
         settingsWindow?.update(settings)
+        refreshPasteAccess()
         settingsWindow?.updateOpenShortcutIssue(openShortcutIssue)
         refreshLoginItemSettings()
         refreshStorageUsage()
@@ -75,7 +76,12 @@ extension AppDelegate {
         settingsWindow?.onOpenLoginItemsSettings = {
             SMAppService.openSystemSettingsLoginItems()
         }
+        settingsWindow?.onRestartForPaste = { [weak self] in
+            guard let self, !self.preview, self.settings.pasteOnSelect else { return }
+            try self.restartApp()
+        }
         settingsWindow?.onWindowBecameKey = { [weak self] in
+            self?.refreshPasteAccess()
             self?.refreshLoginItemSettings()
             self?.refreshStorageUsage()
         }
@@ -87,6 +93,44 @@ extension AppDelegate {
             guard let path = self?.storage?.path, path != ":memory:" else { return }
             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
         }
+    }
+
+    // MARK: - Automatic paste
+
+    private func updatePastePermission() {
+        pasteRestartTimer?.invalidate()
+        pasteRestartTimer = nil
+        guard settings.pasteOnSelect else { return }
+        if !pasteShortcut.hasAccess() { _ = pasteShortcut.requestAccess() }
+
+        // Core Graphics can retain its original denial until relaunch. Check the live
+        // Accessibility grant too, and avoid restarting unexpectedly much later.
+        let deadline = DispatchTime.now() + 120
+        pasteRestartTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) {
+            [weak self] timer in
+            guard let self, !self.shuttingDown else {
+                timer.invalidate()
+                return
+            }
+            let expired = DispatchTime.now() >= deadline
+            guard expired || self.pasteShortcut.isTrusted() || self.pasteShortcut.hasAccess()
+            else { return }
+            timer.invalidate()
+            self.pasteRestartTimer = nil
+            self.refreshPasteAccess()
+            guard !expired else { return }
+            do {
+                try self.restartApp()
+            } catch {
+                self.settingsWindow?.showPageError(error.localizedDescription, on: "general")
+            }
+        }
+    }
+
+    private func refreshPasteAccess() {
+        settingsWindow?.updatePasteAccess(
+            preview || !settings.pasteOnSelect || pasteShortcut.hasAccess(),
+            waiting: pasteRestartTimer != nil)
     }
 
     // MARK: - Launch at login

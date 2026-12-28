@@ -16,7 +16,7 @@ For updates, choose **More → Help & Updates → Check for Updates**. Mnevo dow
 
 - The first result is already selected. Press **↓** once to reach the second. You can start typing at any time to search.
 - Click an item, press **Return** or use **⌘1–9** to copy a numbered item.
-- To paste directly into the previous app, turn on **Settings → General → Paste automatically on selection**. Allow Mnevo in **System Settings → Privacy & Security → Accessibility**. Without access, Mnevo still copies the item. Browsing and hovering never paste.
+- To paste directly into the previous app, turn on **Settings → General → Paste automatically on selection**. Allow Mnevo in **System Settings → Privacy & Security → Accessibility**. Mnevo restarts once after approval. If you grant access later, choose **Restart Mnevo** in General. Browsing and hovering never paste.
 - Hover over an item to preview it. Change the delay or turn previews off in **Settings → General**.
 - Right-click an item to pin it to the top. Giving it a snippet name also pins it.
 - Right-click the menu-bar icon and choose **Pause Recording** to stop saving new copies.

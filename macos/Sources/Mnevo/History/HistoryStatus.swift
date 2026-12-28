@@ -15,8 +15,7 @@ extension AppDelegate {
 
     func refreshHistoryControls() {
         let paging = hasMore || cursor != nil
-        newest.isHidden = !paging
-        older.isHidden = !paging
+        pagingControls?.isHidden = !paging
         newest.isEnabled = resultsReady && cursor != nil && !storageOperationPending && !restoring
         older.isEnabled = resultsReady && hasMore && !storageOperationPending && !restoring
         clearButton?.isEnabled = !storageOperationPending && !restoring && !knownEmptyHistory
@@ -31,7 +30,7 @@ extension AppDelegate {
             return "Return to copy · ⌘V to paste"
         }
         return pasteShortcut.hasAccess()
-            ? "Return to paste" : "Copy only · Allow Accessibility to paste"
+            ? "Return to paste" : "Allow Accessibility & restart"
     }
 
     func updateHistoryStatus() {

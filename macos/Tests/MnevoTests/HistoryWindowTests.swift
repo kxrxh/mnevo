@@ -4,6 +4,36 @@ import XCTest
 @testable import Mnevo
 
 final class HistoryWindowTests: AppKitTestCase {
+    func testFooterButtonsFitBesideStatusAtMinimumWidth() throws {
+        let controller = AppDelegate()
+        controller.settings.popupWidth = 420
+        controller.setupWindow()
+        defer { controller.panel.close() }
+        controller.resultsReady = true
+        controller.hasMore = true
+        controller.updateHistoryStatus()
+        controller.message.stringValue = "Return to copy · ⌘V to paste"
+        let content = try XCTUnwrap(controller.panel.contentView)
+        content.layoutSubtreeIfNeeded()
+        let clear = try XCTUnwrap(controller.clearButton)
+        for button in [clear, controller.newest, controller.older] {
+            XCTAssertNotNil(button.image)
+            XCTAssertEqual(button.accessibilityLabel(), button.title)
+            XCTAssertFalse(button.isHiddenOrHasHiddenAncestor)
+            XCTAssertTrue(content.bounds.contains(button.convert(button.bounds, to: content)))
+        }
+        XCTAssertEqual(
+            clear.superview?.frame.width ?? 0, clear.frame.width, accuracy: 1)
+        XCTAssertFalse(controller.newest.isEnabled)
+        XCTAssertTrue(controller.older.isEnabled)
+        XCTAssertGreaterThanOrEqual(
+            controller.message.frame.width + 1, controller.message.intrinsicContentSize.width)
+        controller.hasMore = false
+        controller.refreshHistoryControls()
+        XCTAssertTrue(controller.older.isHiddenOrHasHiddenAncestor)
+        XCTAssertFalse(clear.isHiddenOrHasHiddenAncestor)
+    }
+
     func testHistoryLayout() throws {
         let controller = AppDelegate()
         controller.setupWindow()

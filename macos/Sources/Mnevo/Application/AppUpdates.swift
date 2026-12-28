@@ -128,9 +128,7 @@ extension AppDelegate {
                         message:
                             "The installed app changed. Check for updates again before restarting.")
                 }
-                _ = try launchUpdatedApp(
-                    updater.bundleURL, after: ProcessInfo.processInfo.processIdentifier)
-                NSApplication.shared.terminate(self)
+                try self.restartApp()
             }
             updateWindow?.onClose = { [weak self] in self?.updateWindow = nil }
         }

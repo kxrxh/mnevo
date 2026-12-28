@@ -4,6 +4,85 @@ import XCTest
 @testable import Mnevo
 
 final class SettingsWindowTests: AppKitTestCase {
+    func testAutoPasteRestartsOnceAfterGrantAndCancelsIfDisabled() throws {
+        let app = AppDelegate(clipboard: .withUniqueName())
+        defer { app.clipboard.releaseGlobally() }
+        var trusted = false
+        var restarts = 0
+        app.pasteShortcut.hasAccess = { false }
+        app.pasteShortcut.isTrusted = { trusted }
+        app.pasteShortcut.requestAccess = { false }
+        app.restartApp = { restarts += 1 }
+
+        var settings = app.settings
+        settings.pasteOnSelect = true
+        XCTAssertNil(app.applySettings(settings))
+        let waiting = try XCTUnwrap(app.pasteRestartTimer)
+        waiting.fire()
+        XCTAssertEqual(restarts, 0)
+        trusted = true
+        waiting.fire()
+        waiting.fire()
+        XCTAssertEqual(restarts, 1)
+        XCTAssertFalse(waiting.isValid)
+
+        settings.hoverPreview.toggle()
+        XCTAssertNil(app.applySettings(settings))
+        XCTAssertNil(app.pasteRestartTimer)
+        settings.pasteOnSelect = false
+        XCTAssertNil(app.applySettings(settings))
+        trusted = false
+        settings.pasteOnSelect = true
+        XCTAssertNil(app.applySettings(settings))
+        let cancelled = try XCTUnwrap(app.pasteRestartTimer)
+        settings.pasteOnSelect = false
+        XCTAssertNil(app.applySettings(settings))
+        trusted = true
+        cancelled.fire()
+        XCTAssertFalse(cancelled.isValid)
+        XCTAssertEqual(restarts, 1)
+
+        app.pasteShortcut.hasAccess = { true }
+        app.pasteShortcut.requestAccess = {
+            XCTFail("Already granted access must not prompt again")
+            return false
+        }
+        settings.pasteOnSelect = true
+        XCTAssertNil(app.applySettings(settings))
+        try XCTUnwrap(app.pasteRestartTimer).fire()
+        XCTAssertEqual(restarts, 2)
+        XCTAssertNil(app.pasteRestartTimer)
+    }
+
+    func testPasteRecoveryAppearsWhileEventAccessIsUnavailable() throws {
+        let app = AppDelegate(clipboard: .withUniqueName())
+        app.storage = try Storage(path: ":memory:")
+        app.settings.pasteOnSelect = true
+        var canPost = false
+        app.pasteShortcut.hasAccess = { canPost }
+        app.setupWindow()
+        defer {
+            app.settingsWindow?.close()
+            app.panel.close()
+            app.clipboard.releaseGlobally()
+        }
+        app.openSettings(nil)
+        let settings = try XCTUnwrap(app.settingsWindow)
+        let content = try XCTUnwrap(settings.window?.contentView)
+        let restart = try XCTUnwrap(findView("restartForPaste", in: content) as? NSButton)
+        XCTAssertFalse(restart.isHiddenOrHasHiddenAncestor)
+        XCTAssertEqual(settings.checkboxes["pasteOnSelect"]?.state, .on)
+
+        canPost = true
+        settings.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification))
+        XCTAssertTrue(restart.isHiddenOrHasHiddenAncestor)
+        canPost = false
+        settings.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification))
+        XCTAssertFalse(restart.isHiddenOrHasHiddenAncestor)
+        settings.checkboxes["pasteOnSelect"]?.performClick(nil)
+        XCTAssertTrue(restart.isHiddenOrHasHiddenAncestor)
+    }
+
     func testAutomaticPasteIsOptInAndResetsWithSettings() throws {
         var saved = AppSettings()
         let controller = SettingsWindowController(settings: saved) {
