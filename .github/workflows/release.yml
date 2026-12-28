@@ -35,6 +35,11 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check release signing identity
+        env:
+          MNEVO_RELEASE_PRIVATE_KEY: ${{ secrets.MNEVO_RELEASE_PRIVATE_KEY }}
+        run: ./scripts/sign-release.sh --check
+
       - name: Set up build tools
         run: |
           test "$(uname -m)" = x86_64
